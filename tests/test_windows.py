@@ -103,6 +103,16 @@ def test_loopback_default_route_is_not_internet(monkeypatch):
         networking.snapshot()
 
 
+def test_process_names_survive_windows_path_normalization(monkeypatch):
+    # Windows normcase rewrites "/" to "\"; the basename set must still be names.
+    monkeypatch.setattr(
+        processes.os.path, "normcase", lambda value: str(value).replace("/", "\\").lower()
+    )
+    assert processes._names({r"C:\Users\me\AppData\Local\AnthropicClaude\claude.exe"}) == {
+        "claude.exe"
+    }
+
+
 def test_process_scan_keeps_only_registered_paths_and_children(monkeypatch):
     executable = r"C:\Users\me\AppData\Local\AnthropicClaude\claude.exe"
     found = {

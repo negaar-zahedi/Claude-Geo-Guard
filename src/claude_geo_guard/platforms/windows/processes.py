@@ -271,7 +271,9 @@ def _key(path):
 
 
 def _names(binaries):
-    return {_key(path).rsplit("/", 1)[-1] for path in binaries}
+    # Split before normcase: Windows normcase turns "/" back into "\",
+    # which would leave the whole path in this set.
+    return {str(path).replace("\\", "/").rsplit("/", 1)[-1].lower() for path in binaries}
 
 
 def scan(binaries, previous=()):
