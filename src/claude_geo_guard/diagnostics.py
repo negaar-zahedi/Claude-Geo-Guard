@@ -79,8 +79,8 @@ def diagnostics(paths):
         report["path_wrapper_effective"] = shutil.which("claude") == str(paths.bin / "claude")
     if not report["path_wrapper_effective"]:
         issues.append(
-            "PATH bypasses the guard: open a new terminal and run type -a claude (PowerShell: "
-            "Get-Command claude); check aliases, functions and shell startup files"
+            "PATH bypasses wrapper: open a new Bash/Zsh shell, then type -a claude; check "
+            "aliases/functions"
             if not windows
             else "PATH bypasses the guard: sign out and in, then run Get-Command claude"
         )

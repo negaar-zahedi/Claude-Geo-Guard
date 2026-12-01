@@ -50,7 +50,7 @@ def replace(executable, args, environment):
     """Run Claude as this process where the platform supports it, otherwise wait."""
     command = run_command(executable, args)
     if os.name != "nt":
-        os.execve(command[0], command, environment)
+        return os.execve(command[0], command, environment)
     raise SystemExit(subprocess.call(command, env=environment))
 
 
