@@ -24,6 +24,36 @@ LIMITATION = (
     "BEST-EFFORT: launch checks and periodic termination are not network enforcement. "
     "Traffic can occur before detection; direct executables and configuration changes bypass protection."
 )
+BOOTSTRAP = "lib/bootstrap.py"
+
+
+def frozen():
+    return bool(getattr(sys, "frozen", False))
+
+
+def installed_command(paths, subcommand=()):
+    """The argv that runs this installation without relying on the caller's environment."""
+    if frozen():
+        # An AppImage's sys.executable lives in a temporary mount that disappears with it.
+        executable = (
+            os.environ.get("APPIMAGE") if sys.platform.startswith("linux") else None
+        ) or sys.executable
+        return [executable, *subcommand]
+    return [
+        sys.executable,
+        "-I",
+        "-B",
+        str(paths.root / BOOTSTRAP),
+        *subcommand,
+    ]
+
+
+def wrapper_contents(paths, subcommand=(), windows=False):
+    argv = installed_command(paths, subcommand)
+    if windows:
+        command = subprocess.list2cmdline(argv)
+        return f"@echo off\r\nREM CLAUDE_GEO_GUARD_WRAPPER\r\n{command} %*\r\n".encode()
+    return ("#!/bin/sh\n# CLAUDE_GEO_GUARD_WRAPPER\n" + f'exec {shlex.join(argv)} "$@"\n').encode()
 
 
 def load_manifest(paths):
@@ -46,7 +76,18 @@ def inspect_environment(paths):
             "python": platform.python_version(),
             "shell": os.environ.get("SHELL", "unknown"),
             "home": str(paths.home),
-            "desktop_support": "Claude Guard.app and user LaunchAgent (experimental)",
+            "desktop_support": "Claude Guarded.app and user LaunchAgent (experimental)",
+        }
+    if sys.platform == "win32":
+        release, version, _service, _type = platform.win32_ver()
+        return {
+            "os": "Windows",
+            "distribution": f"{release} {version}".strip(),
+            "architecture": platform.machine(),
+            "python": platform.python_version(),
+            "powershell": bool(backend("environment").powershell()),
+            "home": str(paths.home),
+            "desktop_support": "guarded Start Menu shortcut and per-user logon monitor",
         }
     distro = platform.freedesktop_os_release()
     return {
@@ -72,15 +113,17 @@ def preflight(
     split_tunnel=None,
     allowed_ips=None,
     success_notifications=None,
+    offline_notifications=None,
     timezone=None,
     desktop_app=None,
     enabled=None,
 ):
     backend("environment").preflight(skip_desktop=skip_desktop, desktop_app=desktop_app)
     linux_desktop = sys.platform == "linux" and not skip_desktop
+    windows_desktop = sys.platform == "win32" and not skip_desktop
     desktop_entries = backend("desktop_entries") if linux_desktop else None
     systemd = backend("systemd") if linux_desktop else None
-    if not Path(os.environ.get("ZDOTDIR") or paths.home).is_absolute():
+    if sys.platform != "win32" and not Path(os.environ.get("ZDOTDIR") or paths.home).is_absolute():
         raise ValueError("ZDOTDIR must be absolute for reversible shell integration")
     if os.environ.get("CLAUDE_CONFIG_DIR"):
         raise ValueError("custom CLAUDE_CONFIG_DIR unsupported; use standard ~/.claude settings")
@@ -100,6 +143,7 @@ def preflight(
         ("split_tunnel", split_tunnel),
         ("allowed_ips", allowed_ips),
         ("success_notifications", success_notifications),
+        ("offline_notifications", offline_notifications),
         ("timezone", timezone),
         ("interval", interval),
         ("grace", grace),
@@ -116,32 +160,47 @@ def preflight(
     binary = cli_launcher.discover(paths.bin, claude_binary or (old or {}).get("claude_binary"))
     code_version = cli_launcher.version(binary)
     guard = paths.bin / "claude-geo-guard"
+    hook_guard = paths.hook_command
     original_raw = read(paths.settings)
     settings = settings_manager.parse(original_raw)
-    groups = settings_manager.owned_groups(guard)
+    groups = settings_manager.owned_groups(hook_guard, paths.hook_args)
     if not old and any(
-        settings_manager.mentions(group, guard)
+        settings_manager.mentions(group, hook_guard)
         for groups_ in settings.get("hooks", {}).values()
         for group in groups_
     ):
         raise ValueError(
             "guard hooks exist without an ownership manifest; reconcile before installing"
         )
-    merged = settings_manager.merge(settings, groups, guard)
-    if old and skip_desktop and (old["desktops"] or old.get("mac_app")):
+    merged = settings_manager.merge(settings, groups, hook_guard)
+    if old and skip_desktop and (old["desktops"] or old.get("mac_app") or old.get("windows_app")):
         raise ValueError("uninstall first before changing to CLI-only mode")
     mac_app = None
+    windows_app = None
     if sys.platform == "darwin" and not skip_desktop:
         application = backend("application")
         mac_app = application.discover(
             paths, desktop_app or ((old or {}).get("mac_app") or {}).get("path")
         )
         if not (old or {}).get("mac_app") and application.destination(paths).exists():
-            raise ValueError("refusing to overwrite existing Claude Guard.app")
+            raise ValueError("refusing to overwrite existing Claude Guarded.app")
         backend("service").run("print", backend("service").domain())
+    if windows_desktop:
+        application = backend("application")
+        previous = (old or {}).get("windows_app")
+        if desktop_app:
+            windows_app = application.discover(paths, desktop_app)
+        elif previous:
+            # Our earlier install points the shortcut at the guard, so discovery would
+            # no longer find Claude. Revalidate the saved executable instead.
+            windows_app = application.refresh(previous)
+        else:
+            windows_app = application.discover(paths, None)
     entries = desktop_entries.discover(paths) if linux_desktop else []
     desktops, skipped, released, launchers = [], [], [], set()
     binaries = {mac_app["executable"]} if mac_app else set()
+    if windows_app:
+        binaries.add(windows_app["executable"])
     old_desktops = {d["target"]: d for d in (old or {}).get("desktops", [])}
     # Keep tracking hidden/removed entries to avoid orphaning an override on repeat install.
     found = {str(e.target) for e in entries}
@@ -235,6 +294,7 @@ def preflight(
         "split_tunnel": chosen["split_tunnel"],
         "allowed_ips": chosen["allowed_ips"],
         "success_notifications": chosen["success_notifications"],
+        "offline_notifications": chosen["offline_notifications"],
         "environment": inspect_environment(paths),
         "old": old,
         "binary": str(binary),
@@ -247,6 +307,7 @@ def preflight(
         "released_desktops": released,
         "launchers": sorted(launchers),
         "mac_app": mac_app,
+        "windows_app": windows_app,
         "binaries": sorted(binaries),
         "interval": interval,
         "grace": grace,
@@ -256,41 +317,43 @@ def preflight(
 
 def summary(plan):
     dialogs = backend("dialogs")
-    return {
-        "allowed_country": plan["allowed_country"],
-        "timezone": plan["timezone"],
-        "enabled": plan["enabled"],
-        "config_file": plan["config_path"],
-        "split_tunnel": plan["split_tunnel"],
-        "allowed_ips": plan["allowed_ips"],
-        "success_notifications": plan["success_notifications"],
-        "grace": plan["grace"],
-        "timezone_applies_to": "new guarded Claude processes; fully quit existing Desktop to apply",
-        "environment": plan["environment"],
-        "claude_code": plan["binary"],
-        "version": plan["version"],
-        "desktop_overrides": [d["target"] for d in plan["desktops"]],
-        "unprotected_shortcuts": plan.get("skipped_desktops", []),
-        "monitor": bool(plan["desktops"] or plan.get("mac_app")),
-        "mac_app": plan.get("mac_app"),
-        "desktop_error_dialog": dialogs.available(),
-        "platform": sys.platform,
-        "desktop_support": "Linux desktop entries or experimental macOS launcher",
-        "interval": plan["interval"],
-        "changes": [
-            "private Python package and two launchers",
-            "three appended user hook groups",
-            "marked PATH blocks in .bashrc, .profile and Zsh .zshrc/.zprofile",
-        ],
-        "limitations": [
-            LIMITATION,
-            "Use Claude Guard.app for launch checks. Direct opens are checked periodically."
+    windows = sys.platform == "win32"
+    macos = sys.platform == "darwin"
+    changes = [
+        "private Python package and two launchers",
+        "three appended user hook groups",
+    ]
+    if windows:
+        changes.append(
+            "guarded Windows launchers on the user PATH"
+            + (" and a per-user logon monitor" if plan.get("windows_app") else "")
+        )
+    else:
+        changes.append("marked PATH blocks in .bashrc, .profile and Zsh .zshrc/.zprofile")
+    if plan.get("windows_app"):
+        changes.append("the Claude Start Menu shortcut points at the guarded launcher")
+    if plan.get("mac_app"):
+        changes.append("Claude Guarded.app in ~/Applications and a user LaunchAgent")
+    if plan["desktops"]:
+        changes.append("guarded Linux desktop entries and a systemd user monitor")
+    limitations = [LIMITATION]
+    if macos:
+        limitations.append(
+            "Use Claude Guarded.app for launch checks. Direct opens are checked periodically."
             if plan.get("mac_app")
-            else "CLI and hooks only.",
+            else "CLI and hooks only."
+        )
+    elif windows:
+        limitations += [
+            "Use the guarded Start Menu shortcut. Direct Claude.exe opens are only checked "
+            "periodically",
+            "Windows pauses Claude processes instead of a network namespace; the window may "
+            "stop responding while a failure is unresolved",
+            "A running Claude Desktop must be fully quit and reopened after installation",
+            "Windows Defender or corporate policy may require approving the downloaded app",
         ]
-        if sys.platform == "darwin"
-        else [
-            LIMITATION,
+    else:
+        limitations += [
             "Desktop bundled Code version and real hook execution NOT VERIFIED",
             "GNOME/KDE menu, favorites and URL activation NOT VERIFIED",
             "Restart existing Claude sessions after installation",
@@ -300,7 +363,40 @@ def summary(plan):
             "No Desktop entries found: Desktop is unprotected"
             if not plan["desktops"]
             else "Only listed desktop entries are intercepted",
-        ],
+        ]
+    return {
+        "allowed_country": plan["allowed_country"],
+        "timezone": plan["timezone"],
+        "enabled": plan["enabled"],
+        "config_file": plan["config_path"],
+        "split_tunnel": plan["split_tunnel"],
+        "allowed_ips": plan["allowed_ips"],
+        "success_notifications": plan["success_notifications"],
+        "offline_notifications": plan["offline_notifications"],
+        "grace": plan["grace"],
+        "timezone_applies_to": "new guarded Claude processes; fully quit existing Desktop to apply",
+        "environment": plan["environment"],
+        "claude_code": plan["binary"],
+        "version": plan["version"],
+        "desktop_overrides": [d["target"] for d in plan["desktops"]],
+        "unprotected_shortcuts": plan.get("skipped_desktops", []),
+        "monitor": bool(plan["desktops"] or plan.get("mac_app") or plan.get("windows_app")),
+        "mac_app": plan.get("mac_app"),
+        "windows_app": plan.get("windows_app"),
+        "desktop_error_dialog": dialogs.available(),
+        "platform": sys.platform,
+        "desktop_support": (
+            "guarded Start Menu shortcut and logon monitor"
+            if windows
+            else (
+                "guarded macOS launcher and user LaunchAgent (experimental)"
+                if macos
+                else "Linux desktop entries and systemd user monitor"
+            )
+        ),
+        "interval": plan["interval"],
+        "changes": changes,
+        "limitations": limitations,
     }
 
 
@@ -393,20 +489,32 @@ def install(paths, plan):
             tx.write(path, data, mode)
 
         mac_service = backend("service") if plan.get("mac_app") else None
+        windows_service = backend("service") if plan.get("windows_app") else None
+        win_path = backend("path_env") if sys.platform == "win32" else None
         mac_loaded = bool(mac_service and mac_service.status(paths))
         if mac_loaded and not old.get("mac_app"):
             raise ValueError("unowned monitor is already loaded")
-        mac_touched = False
-        service_touched = False
+        win_previous = win_path.read() if win_path else None
+        win_run_previous = windows_service.read() if windows_service else None
+        win_was_active = (
+            bool(windows_service and windows_service.healthy(paths)) if windows_service else False
+        )
+        mac_touched = win_touched = service_touched = False
         try:
             write(paths.guard_config, plan["config_data"], kind="config")
             package = Path(__file__).parent
-            for source in sorted(package.rglob("*.py")):
-                write(
-                    paths.root / "lib/claude_geo_guard" / source.relative_to(package),
-                    source.read_bytes(),
-                    kind="package",
-                )
+            assets = {".py", ".html", ".css", ".js", ".svg", ".json", ".png", ".ico", ".woff2"}
+            for source in sorted(package.rglob("*")):
+                if (
+                    source.is_file()
+                    and source.suffix in assets
+                    and "__pycache__" not in source.parts
+                ):
+                    write(
+                        paths.root / "lib/claude_geo_guard" / source.relative_to(package),
+                        source.read_bytes(),
+                        kind="package",
+                    )
             bootstrap = (
                 "import sys\nfrom pathlib import Path\n"
                 "sys.path.insert(0, str(Path(__file__).parent))\n"
@@ -417,18 +525,37 @@ def install(paths, plan):
                 "from claude_geo_guard.cli import main\nraise SystemExit(main())\n"
             )
             write(paths.root / "lib/bootstrap.py", bootstrap.encode())
-            for name, subcommand in (("claude-geo-guard", ""), ("claude", " code --")):
-                script = (
-                    "#!/bin/sh\n# CLAUDE_GEO_GUARD_WRAPPER\n"
-                    + (hook_fast_path(paths) if not subcommand else "")
-                    + "exec "
-                    + shlex.quote(sys.executable)
-                    + " -I -B "
-                    + shlex.quote(str(paths.root / "lib/bootstrap.py"))
-                    + subcommand
-                    + ' "$@"\n'
+            if sys.platform == "win32":
+                write(
+                    paths.bin / "claude-geo-guard.cmd",
+                    wrapper_contents(paths, windows=True),
+                    0o644,
                 )
-                write(paths.bin / name, script.encode(), 0o755)
+                write(
+                    paths.bin / "claude.cmd",
+                    wrapper_contents(paths, ("code", "--"), windows=True),
+                    0o644,
+                )
+                if windows_service:
+                    application = backend("application")
+                    write(paths.bin / "claude-geo-guard.vbs", windows_service.contents(paths))
+                    write(
+                        paths.bin / "claude-geo-guard-desktop.vbs",
+                        application.launcher_contents(paths),
+                    )
+            else:
+                for name, subcommand in (("claude-geo-guard", ()), ("claude", ("code", "--"))):
+                    script = (
+                        "#!/bin/sh\n# CLAUDE_GEO_GUARD_WRAPPER\n"
+                        + (hook_fast_path(paths) if not subcommand else "")
+                        + "exec "
+                        + shlex.join(installed_command(paths, subcommand))
+                        + ' "$@"\n'
+                    )
+                    write(paths.bin / name, script.encode(), 0o755)
+            if win_path:
+                win_touched = True
+                win_path.add(paths.bin)
             write(paths.settings, json_bytes(plan["settings"]), kind="settings")
             settings_manager.parse(read(paths.settings))
             for release in plan.get("released_desktops", []):
@@ -447,23 +574,25 @@ def install(paths, plan):
                         capture_output=True,
                         timeout=5,
                     )
-            managed_block = shell.block(paths.bin)
-            zdot = Path(os.environ.get("ZDOTDIR") or paths.home)
-            rc_files = [
-                paths.home / ".bashrc",
-                paths.home / ".profile",
-                zdot / ".zshrc",
-                zdot / ".zprofile",
-            ]
-            rc_files += [
-                paths.home / name
-                for name in (".bash_profile", ".bash_login")
-                if (paths.home / name).exists()
-            ]
-            for rc in dict.fromkeys(rc_files):
-                raw = read(rc)
-                changed = shell.add(raw.decode() if raw is not None else "", managed_block)
-                write(rc, changed.encode(), kind="shell")
+            managed_block = None
+            if sys.platform != "win32":
+                managed_block = shell.block(paths.bin)
+                zdot = Path(os.environ.get("ZDOTDIR") or paths.home)
+                rc_files = [
+                    paths.home / ".bashrc",
+                    paths.home / ".profile",
+                    zdot / ".zshrc",
+                    zdot / ".zprofile",
+                ]
+                rc_files += [
+                    paths.home / name
+                    for name in (".bash_profile", ".bash_login")
+                    if (paths.home / name).exists()
+                ]
+                for rc in dict.fromkeys(rc_files):
+                    raw = read(rc)
+                    changed = shell.add(raw.decode() if raw is not None else "", managed_block)
+                    write(rc, changed.encode(), kind="shell")
             if plan["desktops"]:
                 write(
                     paths.config / "systemd/user" / systemd.UNIT,
@@ -476,9 +605,15 @@ def install(paths, plan):
                     raise ValueError("Claude.app changed during installation")
                 app.build(paths, write)
                 write(mac_service.plist(paths), mac_service.contents(paths))
+            if plan.get("windows_app"):
+                app = backend("application")
+                record = plan["windows_app"]
+                if app.refresh(record) != record:
+                    raise ValueError("Claude Desktop changed during installation")
             manifest = {
                 "schema": 2,
                 "mac_app": plan.get("mac_app"),
+                "windows_app": plan.get("windows_app"),
                 "files": records,
                 "groups": plan["groups"],
                 "original_settings": old.get("original_settings", encode(plan["settings_raw"])),
@@ -501,8 +636,19 @@ def install(paths, plan):
                 mac_touched = True
                 mac_service.stop(paths)
                 mac_service.start(paths)
+            if windows_service:
+                windows_service.write(windows_service.logon_command(paths))
+                windows_service.stop(paths)
+                windows_service.start(paths)
+                app = backend("application")
+                app.guard(paths, plan["windows_app"], write)
             # Verify launchers are executable/importable without network or app launches.
-            subprocess.run([str(guard), "--version"], capture_output=True, check=True, timeout=5)
+            subprocess.run(
+                cli_launcher.run_command(paths.guard_launcher, ["--version"]),
+                capture_output=True,
+                check=True,
+                timeout=5,
+            )
         except BaseException:
             if service_touched:
                 systemd.best_effort("stop", systemd.UNIT)
@@ -511,6 +657,19 @@ def install(paths, plan):
             try:
                 if mac_touched:
                     mac_service.stop(paths)
+                if win_touched:
+                    if windows_service:
+                        windows_service.stop(paths)
+                        windows_service.write(win_run_previous)
+                    if win_path:
+                        win_path.write(win_previous)
+                    if plan.get("windows_app") and not old.get("windows_app"):
+                        backend("application").unguard(plan["windows_app"])
+                    elif win_was_active:
+                        try:
+                            windows_service.start(paths)
+                        except (OSError, ValueError):
+                            pass
             finally:
                 conflicts = tx.rollback()
                 if mac_touched and mac_loaded:
@@ -539,7 +698,9 @@ def uninstall(paths):
             return {"uninstalled": True, "message": "no managed installation"}
         systemd = backend("systemd") if manifest["desktops"] else None
         desktop_entries = backend("desktop_entries") if manifest["desktops"] else None
-        guard = paths.bin / "claude-geo-guard"
+        windows_service = backend("service") if manifest.get("windows_app") else None
+        win_path = backend("path_env") if sys.platform == "win32" else None
+        guard = paths.hook_command
         originals = settings_manager.parse(decode(manifest["original_settings"]))
         current = settings_manager.parse(read(paths.settings))
         clean = settings_manager.remove(current, manifest["groups"], guard, originals)
@@ -563,7 +724,7 @@ def uninstall(paths):
                     continue  # Keep preexisting or user-edited preferences.
                 target = before
             elif record["kind"] == "shell":
-                target = shell.remove(raw.decode(), manifest["shell_block"]).encode()
+                target = shell.remove(raw.decode(), manifest["shell_block"] or "").encode()
                 if not target and before is None:
                     target = None
             elif record["kind"] == "package":
@@ -592,12 +753,21 @@ def uninstall(paths):
             if has_service
             else False
         )
+        win_path_previous = win_path.read() if win_path else None
+        win_active = bool(windows_service and windows_service.healthy(paths))
         tx = Transaction(journal_path(paths))
         try:
             if has_service:
                 systemd.run("disable", "--now", systemd.UNIT)
             if mac_loaded:
                 mac_service.stop(paths)
+            if windows_service:
+                windows_service.stop(paths)
+                windows_service.write(None)
+            if win_path:
+                win_path.remove(paths.bin)
+            if windows_service:
+                backend("application").unguard(manifest["windows_app"])
             for path, (data, mode) in changes.items():
                 tx.write(path, data, mode)
             tx.write(paths.manifest, None)
@@ -607,6 +777,16 @@ def uninstall(paths):
             tx.rollback()
             if mac_loaded and not mac_service.status(paths):
                 mac_service.start(paths)
+            if win_path:
+                win_path.write(win_path_previous)
+            if windows_service:
+                windows_service.write(windows_service.logon_command(paths))
+                backend("application").guard(paths, manifest["windows_app"], None)
+                if win_active:
+                    try:
+                        windows_service.start(paths)
+                    except (OSError, ValueError):
+                        pass
             if has_service:
                 systemd.best_effort("daemon-reload")
                 if was_enabled:
@@ -630,28 +810,46 @@ def uninstall(paths):
         return {
             "uninstalled": True,
             "backups_retained": str(paths.manifest.parent / "backups"),
-            "message": "Open a new shell or run hash -r / rehash to clear cached command paths",
+            "message": (
+                "Sign out and in, or open a new terminal, to clear cached command and "
+                "environment paths"
+                if sys.platform == "win32"
+                else "Open a new shell or run hash -r / rehash to clear cached command paths"
+            ),
         }
+
+
+def write_config(paths, preferences):
+    """Replace only config.json with a validated policy, journaled."""
+    preferences = config.validate(preferences)
+    with lock(paths.manifest.parent / "install.lock"):
+        _write_config(paths, preferences)
+
+
+def _write_config(paths, preferences):
+    raw = read(paths.guard_config)
+    if raw is not None and config.parse(raw) == preferences:
+        return
+    tx = Transaction(journal_path(paths))
+    try:
+        if read(paths.guard_config) != raw:
+            raise ValueError("configuration changed since inspection; retry")
+        tx.write(paths.guard_config, json_bytes(preferences))
+    except BaseException:
+        tx.rollback()
+        raise
 
 
 def _update_setting(paths, key, value):
     with lock(paths.manifest.parent / "install.lock"):
         manifest = load_manifest(paths)
         if not manifest or manifest.get("schema") != 2:
-            raise ValueError("install the guard first with ./install.sh --yes")
-        raw = read(paths.guard_config)
+            raise ValueError("install the guard first from the Claude Guard app or installer")
         preferences = config.load(paths)
         if preferences[key] != value:
             preferences[key] = value
             preferences = config.validate(preferences)
-            tx = Transaction(journal_path(paths))
-            try:
-                if read(paths.guard_config) != raw:
-                    raise ValueError("configuration changed since inspection; retry")
-                tx.write(paths.guard_config, json_bytes(preferences))
-            except BaseException:
-                tx.rollback()
-                raise
+            _write_config(paths, preferences)
 
 
 def set_enabled(paths, enabled):

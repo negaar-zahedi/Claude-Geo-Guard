@@ -1,13 +1,18 @@
 """Atomic writes, advisory serialization and conflict-aware rollback."""
 
 import base64
-import fcntl
 import json
 import os
 import stat
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 
 def read(path):
@@ -23,16 +28,26 @@ def atomic_write(path, data, mode=0o600):
     fd, name = tempfile.mkstemp(prefix=".guard-", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as stream:
-            os.fchmod(stream.fileno(), mode)
+            if hasattr(os, "fchmod"):
+                os.fchmod(stream.fileno(), mode)
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(name, path)
-        dirfd = os.open(path.parent, os.O_DIRECTORY)
-        try:
-            os.fsync(dirfd)
-        finally:
-            os.close(dirfd)
+        # Windows refuses to replace a file another process has open without share-delete.
+        for attempt in range(6):
+            try:
+                os.replace(name, path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.05)
+        if hasattr(os, "O_DIRECTORY"):
+            dirfd = os.open(path.parent, os.O_DIRECTORY)
+            try:
+                os.fsync(dirfd)
+            finally:
+                os.close(dirfd)
     finally:
         if os.path.exists(name):
             os.unlink(name)
@@ -53,6 +68,27 @@ def json_bytes(value):
 @contextmanager
 def lock(path):
     path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        with path.open("a+b") as stream:
+            # msvcrt locks a byte range, so extend the file to hold the locked byte.
+            stream.seek(0, os.SEEK_END)
+            if stream.tell() == 0:
+                stream.write(b"\0")
+                stream.flush()
+            while True:
+                try:
+                    stream.seek(0)
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    # LK_LOCK retries ten times over ten seconds, then gives up.
+                    continue
+            try:
+                yield
+            finally:
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+        return
     with path.open("a") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
         yield

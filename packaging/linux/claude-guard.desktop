@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Guard
+Comment=Country checks before Claude opens
+Exec=claude-guard
+Icon=claude-guard
+Terminal=false
+Categories=Utility;Security;
+Keywords=claude;vpn;country;privacy;
+StartupNotify=false

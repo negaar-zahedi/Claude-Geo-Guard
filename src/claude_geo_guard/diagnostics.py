@@ -10,10 +10,13 @@ from .platforms import backend
 
 def diagnostics(paths):
     linux = sys.platform == "linux"
+    windows = sys.platform == "win32"
     if linux:
         desktop_entries, dialogs, systemd = (
             backend(n) for n in ("desktop_entries", "dialogs", "systemd")
         )
+    else:
+        dialogs = backend("dialogs")
     verdict = check()
     manifest = installer.load_manifest(paths)
     report = {
@@ -38,7 +41,9 @@ def diagnostics(paths):
         ],
         "issues": [],
     }
-    if not linux:
+    if windows:
+        report["not_verified"][1] = "Start Menu, taskbar pin and real Claude Desktop GUI behavior"
+    elif not linux:
         report["not_verified"][1] = "Finder, Dock and real Claude Desktop GUI behavior"
     issues = report["issues"]
     report["config_file"] = str(paths.guard_config)
@@ -49,36 +54,58 @@ def diagnostics(paths):
     except (ValueError, OSError) as error:
         report["timezone"] = None
         issues.append(f"Invalid guard configuration: {error}; edit {paths.guard_config}")
-    for name in (
-        ("curl", "ip", "systemctl", "desktop-file-validate")
-        if linux
-        else ("curl", "/sbin/route", "/sbin/ifconfig", "/usr/sbin/scutil")
-    ):
+    if windows:
+        commands = ("curl", "powershell.exe")
+        advice = "install curl and PowerShell (both ship with Windows 10 or later)"
+    elif linux:
+        commands = ("curl", "ip", "systemctl", "desktop-file-validate")
+        advice = "install curl ca-certificates iproute2 systemd desktop-file-utils"
+    else:
+        commands = ("curl", "/sbin/route", "/sbin/ifconfig", "/usr/sbin/scutil")
+        advice = "repair the macOS command line tools"
+    for name in commands:
         if not shutil.which(name):
-            issues.append(
-                f"Missing {name}; install curl ca-certificates iproute2 systemd desktop-file-utils"
-            )
+            issues.append(f"Missing {name}; {advice}")
     try:
         binary = cli_launcher.discover(paths.bin, (manifest or {}).get("claude_binary"))
         report["claude_code_version"] = cli_launcher.version(binary)
         report["original_cli"] = str(binary)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         issues.append(str(error))
-    report["path_wrapper_effective"] = shutil.which("claude") == str(paths.bin / "claude")
+    if windows:
+        # The window process predates the PATH edit; the registry is the durable state.
+        registered = backend("path_env").contains(paths.bin)
+        found = shutil.which("claude")
+        report["path_wrapper_effective"] = bool(
+            registered or (found and Path(found).resolve() == (paths.bin / "claude.cmd").resolve())
+        )
+    else:
+        report["path_wrapper_effective"] = shutil.which("claude") == str(paths.bin / "claude")
     if not report["path_wrapper_effective"]:
         issues.append(
-            "PATH bypasses wrapper: open a new Bash/Zsh shell, then type -a claude; check aliases/functions"
+            "PATH bypasses the guard: open a new terminal and run type -a claude (PowerShell: "
+            "Get-Command claude); check aliases, functions and shell startup files"
+            if not windows
+            else "PATH bypasses the guard: sign out and in, then run Get-Command claude"
         )
-    report["monitor_active"] = linux and systemd.active()
-    if not linux and (manifest or {}).get("mac_app"):
+    report["monitor_active"] = bool(linux and systemd.active())
+    if (manifest or {}).get("mac_app"):
         report["guarded_application"] = str(backend("application").destination(paths))
         report["original_application"] = manifest["mac_app"]["path"]
         report["monitor_active"] = backend("service").healthy(paths)
         if not report["monitor_active"]:
             issues.append("macOS monitor is inactive")
-    report["desktop_error_dialog"] = backend("dialogs").available()
+    if (manifest or {}).get("windows_app"):
+        report["original_application"] = manifest["windows_app"]["executable"]
+        report["guarded_shortcut"] = manifest["windows_app"].get("path")
+        report["monitor_active"] = backend("service").healthy(paths)
+        if not report["monitor_active"]:
+            issues.append("Windows monitor is inactive; sign out and in, then reopen Claude Guard")
+    report["desktop_error_dialog"] = dialogs.available()
     report["success_notifications_available"] = (
-        bool(report["desktop_error_dialog"]) if linux else bool(shutil.which("osascript"))
+        bool(report["desktop_error_dialog"])
+        if (linux or windows)
+        else bool(shutil.which("osascript"))
     )
     notes = report["notes"] = []
     managed = {d["target"]: d for d in (manifest or {}).get("desktops", [])}
@@ -103,7 +130,8 @@ def diagnostics(paths):
                 )
     except (ValueError, OSError) as error:
         issues.append(f"Desktop discovery: {error}")
-    report["cli_wrapper_installed"] = bool(manifest) and (paths.bin / "claude").is_file()
+    wrapper = paths.bin / ("claude.cmd" if windows else "claude")
+    report["cli_wrapper_installed"] = bool(manifest) and wrapper.is_file()
     report["desktop_launcher_guards"] = []
     if manifest and linux and managed:
         known = executables.validated(manifest)
@@ -149,9 +177,7 @@ def diagnostics(paths):
             issues.append("Monitor inactive: systemctl --user restart claude-geo-guard.service")
         try:
             data = settings_manager.parse(read(paths.settings))
-            expected = settings_manager.merge(
-                data, manifest["groups"], paths.bin / "claude-geo-guard"
-            )
+            expected = settings_manager.merge(data, manifest["groups"], paths.hook_command)
             report["hooks_registered"] = data == expected
             if data != expected:
                 issues.append("Required hooks missing: rerun install")
@@ -203,6 +229,6 @@ def diagnostics(paths):
                 guard_status["configuration"] = "conflict or missing"
                 issues.append(f"Desktop override {entry['id']}: {error}; reconcile/reinstall")
     else:
-        issues.append("Guard not installed; run ./install.sh")
+        issues.append("Guard not installed; open Claude Guard and choose Install")
     report["healthy_configuration"] = not issues
     return report

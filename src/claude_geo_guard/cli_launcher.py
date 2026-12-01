@@ -14,37 +14,86 @@ from .timezone import launch_environment
 
 MIN_VERSION = (2, 1, 295)
 VERSION_TIMEOUT_SECONDS = 30
+WINDOWS_NAMES = ("claude.exe", "claude.cmd", "claude.bat", "claude.ps1", "claude")
+SCRIPT_SUFFIXES = {".cmd", ".bat"}
+
+
+def exec_command(binary):
+    """The argv prefix that actually runs a Claude entry point on this platform."""
+    binary = str(binary)
+    suffix = Path(binary).suffix.lower()
+    if os.name == "nt" and suffix in SCRIPT_SUFFIXES:
+        return ["cmd.exe", "/d", "/c", binary]
+    if os.name == "nt" and suffix == ".ps1":
+        return [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            binary,
+        ]
+    return [binary]
+
+
+def run_command(executable, args):
+    """A portable argv that runs a Claude entry point, including Windows .cmd shims."""
+    binary = str(executable)
+    if os.name == "nt" and Path(binary).suffix.lower() in SCRIPT_SUFFIXES:
+        line = subprocess.list2cmdline([binary, *args])
+        return ["cmd.exe", "/d", "/s", "/c", line]
+    return [*exec_command(binary), *args]
+
+
+def replace(executable, args, environment):
+    """Run Claude as this process where the platform supports it, otherwise wait."""
+    command = run_command(executable, args)
+    if os.name != "nt":
+        os.execve(command[0], command, environment)
+    raise SystemExit(subprocess.call(command, env=environment))
+
+
+def _executable(candidate):
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return candidate
+    if os.name == "nt" and candidate.is_file():
+        # Windows does not set the execute bit on Claude's launcher scripts.
+        return candidate
+    return None
 
 
 def discover(wrapper_dir: Path, explicit=None, path=None):
     if explicit and not Path(explicit).expanduser().is_absolute():
         raise ValueError("explicit Claude executable must be an absolute path")
-    candidates = (
-        [Path(explicit).expanduser()]
-        if explicit
-        else [
-            Path(p) / "claude"
-            for p in (os.environ.get("PATH", "") if path is None else path).split(":")
-            if p and Path(p).is_absolute()
+    entries = (os.environ.get("PATH", "") if path is None else path).split(os.pathsep)
+    if explicit:
+        names = [Path(explicit).expanduser()]
+    elif os.name == "nt":
+        names = [
+            Path(p) / name for p in entries if p and Path(p).is_absolute() for name in WINDOWS_NAMES
         ]
-    )
-    for candidate in candidates:
+    else:
+        names = [Path(p) / "claude" for p in entries if p and Path(p).is_absolute()]
+    for candidate in names:
         if candidate.parent.resolve() == wrapper_dir.resolve():
             continue
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            resolved = candidate.resolve()
-            if resolved.parent == wrapper_dir.resolve():
+        found = _executable(candidate)
+        if found is None:
+            continue
+        resolved = found.resolve()
+        if resolved.parent == wrapper_dir.resolve():
+            continue
+        with resolved.open("rb") as stream:
+            header = stream.read(4096)
+            if b"CLAUDE_GEO_GUARD_WRAPPER" in header:
                 continue
-            with resolved.open("rb") as stream:
-                header = stream.read(4096)
-                if b"CLAUDE_GEO_GUARD_WRAPPER" in header:
-                    continue
-            return candidate.absolute()
+        return found.absolute()
     raise ValueError("original Claude Code executable missing; set --claude-binary or fix PATH")
 
 
 def version(binary):
-    command = [str(binary), "--version"]
+    command = run_command(binary, ["--version"])
     try:
         output = subprocess.run(
             command,
@@ -142,7 +191,11 @@ HOOKLESS_ENVIRONMENT = {
     "CLAUDE_CODE_SIMPLE": "bare mode",
     "CLAUDE_CODE_SAFE_MODE": "safe mode",
 }
-MANAGED_SETTINGS = Path("/etc/claude-code")
+MANAGED_SETTINGS = (
+    Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "ClaudeCode"
+    if os.name == "nt"
+    else Path("/etc/claude-code")
+)
 BYPASS = "or run claude-geo-guard disable to start Claude without the guard"
 
 
@@ -212,10 +265,12 @@ def hook_coverage(paths, args, environ=None):
         )
     root = environ.get("CLAUDE_CONFIG_DIR")
     settings = Path(root) / "settings.json" if root else paths.settings
-    guard = paths.bin / "claude-geo-guard"
+    guard = paths.hook_command
     try:
         data = settings_manager.parse(read(settings))
-        registered = settings_manager.merge(data, settings_manager.owned_groups(guard), guard)
+        registered = settings_manager.merge(
+            data, settings_manager.owned_groups(guard, paths.hook_args), guard
+        )
     except ValueError as error:
         raise ValueError(f"guard hooks unavailable in {settings}: {error}; rerun install") from None
     if registered != data:
@@ -249,7 +304,7 @@ def launch(paths, args, explicit=None):
     binary = discover(paths.bin, explicit)
     if not config.load(paths)["enabled"]:
         print(config.DISABLED_MESSAGE, file=sys.stderr, flush=True)
-        return os.execve(str(binary), [str(binary), *args], os.environ)
+        return replace(binary, args, os.environ)
     with terminal_progress():
         hook_coverage(paths, args)
         # The slow version probe runs first so the egress verdict is as fresh as possible.
@@ -261,4 +316,4 @@ def launch(paths, args, explicit=None):
     print(
         "Claude Geo Guard: launch checks passed. Starting Claude Code.", file=sys.stderr, flush=True
     )
-    os.execve(str(binary), [str(binary), *args], environment)
+    replace(binary, args, environment)

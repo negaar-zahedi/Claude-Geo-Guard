@@ -16,7 +16,7 @@ from ...timezone import launch_environment
 from . import dialogs, service
 
 IDENTIFIER = "com.anthropic.claudefordesktop"
-NAME = "Claude Guard.app"
+NAME = "Claude Guarded.app"
 
 
 def destination(paths):

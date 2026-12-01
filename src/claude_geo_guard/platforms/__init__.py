@@ -1,25 +1,53 @@
 import sys
 from importlib import import_module
 
-
-class Unroutable(RuntimeError):
-    """Public destinations are deliberately unreachable, e.g. a VPN kill switch."""
-
-
-def backend(name):
-    systems = {"linux": "linux", "darwin": "macos"}
-    if sys.platform not in systems:
-        raise ValueError("supported platforms: Linux and macOS")
-    if sys.platform == "darwin" and name not in {
+SYSTEMS = {"linux": "linux", "darwin": "macos", "win32": "windows"}
+# Adapters that only exist where the operating system provides the primitive.
+LIMITS = {
+    "darwin": {
         "environment",
         "networking",
         "dialogs",
         "processes",
         "service",
         "application",
-    }:
-        raise ValueError("macOS Desktop support is unavailable; use --skip-desktop")
-    return import_module(f"{__name__}.{systems[sys.platform]}.{name}")
+    },
+    "win32": {
+        "environment",
+        "networking",
+        "dialogs",
+        "processes",
+        "service",
+        "application",
+        "containment",
+        "path_env",
+    },
+    "linux": {
+        "environment",
+        "networking",
+        "dialogs",
+        "processes",
+        "service",
+        "containment",
+        "desktop_entries",
+        "systemd",
+    },
+}
+
+
+class Unroutable(RuntimeError):
+    """Public destinations are deliberately unreachable, e.g. a VPN kill switch."""
+
+
+def backend(name):
+    if sys.platform not in SYSTEMS:
+        raise ValueError("supported platforms: Linux, macOS and Windows")
+    if name not in LIMITS[sys.platform]:
+        label = "macOS" if sys.platform == "darwin" else "Windows"
+        if sys.platform == "darwin":
+            raise ValueError(f"{label} Desktop support is unavailable; use --skip-desktop")
+        raise ValueError(f"{label} does not provide the {name} adapter")
+    return import_module(f"{__name__}.{SYSTEMS[sys.platform]}.{name}")
 
 
 def snapshot():

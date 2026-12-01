@@ -25,6 +25,10 @@ class Paths:
         if sys.platform == "darwin":
             support = home / "Library/Application Support"
             return cls(home, support, support, support / "claude-geo-guard/state")
+        if sys.platform == "win32":
+            appdata = Path(os.environ.get("APPDATA") or home / "AppData/Roaming")
+            local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
+            return cls(home, local, appdata, local)
 
         def xdg(name, fallback):
             value = Path(os.environ.get(name) or fallback)
@@ -68,6 +72,29 @@ class Paths:
         if sys.platform == "darwin":
             return self.state / "manifest.json"
         return self.state / "claude-geo-guard/manifest.json"
+
+    @property
+    def guard_launcher(self):
+        name = "claude-geo-guard.cmd" if sys.platform == "win32" else "claude-geo-guard"
+        return self.bin / name
+
+    @property
+    def hook_command(self):
+        """The hook executable recorded in settings.json.
+
+        On Windows a native interpreter or frozen executable is used instead of
+        the .cmd shim, so Claude's shell does not have to quote a path with spaces.
+        """
+        if sys.platform == "win32":
+            return sys.executable
+        return str(self.guard_launcher)
+
+    @property
+    def hook_args(self):
+        if sys.platform != "win32" or getattr(sys, "frozen", False):
+            return ["hook"]
+        bootstrap = str(self.root / "lib/bootstrap.py").replace("\\", "/")
+        return ["-I", "-B", bootstrap, "hook"]
 
     @property
     def guard_config(self):

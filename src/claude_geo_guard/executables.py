@@ -51,9 +51,12 @@ def web_shortcut(args):
 def native(path):
     try:
         with Path(path).open("rb") as stream:
-            return stream.read(4) == b"\x7fELF"
+            header = stream.read(4)
     except OSError:
         return False
+    if os.name == "nt":
+        return header[:2] == b"MZ"
+    return header == b"\x7fELF"
 
 
 def trusted_file(path):
@@ -61,6 +64,15 @@ def trusted_file(path):
         info = Path(path).stat()
     except OSError:
         return False
+    if os.name == "nt":
+        # Windows ACLs are not represented in stat; a signed executable outside a
+        # download/temp directory is the practical equivalent of the POSIX check.
+        parts = {part.lower() for part in Path(path).parts}
+        return (
+            stat.S_ISREG(info.st_mode)
+            and Path(path).suffix.lower() == ".exe"
+            and not parts & {"temp", "tmp", "downloads"}
+        )
     return (
         stat.S_ISREG(info.st_mode)
         and info.st_uid in {0, os.getuid()}

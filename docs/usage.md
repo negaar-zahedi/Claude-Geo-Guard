@@ -1,4 +1,24 @@
-# Guard configuration and Linux desktop reference
+# Guard configuration and desktop reference
+
+## The Claude Guard window
+
+Run `claude-geo-guard app` (or open the installed shortcut) to start a local window. It binds to `127.0.0.1` on a random port behind an unguessable token, opens your default browser, and writes the address to `app.json` in the state directory with mode `0600`. A second launch reuses the running window. The window has no external assets, fonts or analytics, and `--no-browser` prints the address instead.
+
+| Screen | What it does |
+|---|---|
+| Overview | Protection status, allowed country, monitor health, and a live connection check with per-family country and IP |
+| Activity | The monitor's recent decisions, with expandable technical details |
+| Settings | Country, timezone, interval, split-tunnel, notifications, IP allowlist, enable/disable, repair and uninstall |
+| Diagnostics | `doctor` equivalent: environment, issues, configuration and log paths |
+| About | Version, licence and the best-effort limits |
+
+The interface detects Persian and switches to a right-to-left layout. The language button remembers the choice in the browser for that local origin.
+
+### Editing interface text
+
+Every string shown by the window is in **`src/claude_geo_guard/app/assets/i18n.json`**, under the `en` and `fa` keys. The file is plain UTF-8 JSON: there is no JavaScript to touch, no HTML and no build step. Keep the same keys in both languages; `{name}` placeholders are substituted at runtime. After editing, reload the window (or reopen it). Installed copies use the file copied by the installer, so run **Settings → Repair installation** to update them.
+
+The file is validated only as JSON; a missing key falls back to English, and an unknown key is ignored. Technical failures from the checker and installer (for example a curl exit reason) are generated in Python and remain English so logs, tickets and diagnostics stay consistent; translate those through their event or error code rather than by editing the JSON. The `event.*` keys cover the activity feed; `home.*`, `setup.*`, `settings.*`, `diagnostics.*` and `about.*` cover the screens; `common.*` holds buttons and status words.
 
 ## Protection
 
@@ -9,6 +29,8 @@
 | Claude Desktop Chat | Desktop launch check + monitor | Chat does not run Code hooks |
 | Desktop remote Code | Depends on remote hook execution environment | SSH/cloud/remote containers not configured or verified by this installer |
 | Direct original executable | May be detected later by Desktop monitor | Launch interception is bypassed; original CLI has no wrapper check |
+
+Windows does not have systemd scopes or a network namespace. A confirmed failure suspends Claude's processes with `NtSuspendProcess`, keeps the window on screen but possibly unresponsive, and resumes them after a passing check; the quarantine escalation is the same as Linux. The macOS adapter keeps the existing graceful-termination behaviour. The Windows monitor polls at the configured interval because no route-change notification is wired yet.
 
 ```mermaid
 flowchart TD
@@ -26,6 +48,8 @@ flowchart TD
 ```
 
 ## Requirements
+
+The macOS and Windows installers in [installation](installation.md) bundle their own runtime. The detailed requirements below describe the Linux terminal installer; the same hooks and CLI rules apply on every platform.
 
 - Ubuntu 22.04 LTS+ or Debian 12+, Python 3.10+, Linux pidfds (provided by supported distribution kernels).
 - `curl`, CA certificates, `iproute2`; `systemd` with a working **user** manager for Desktop monitoring.
@@ -94,7 +118,7 @@ Without this option the original is rediscovered on each launch, supporting norm
 
 Three groups are appended to `~/.claude/settings.json`: `UserPromptSubmit`, `UserPromptExpansion`, and `PreToolUse` (matcher `*`). Each uses exec form with explicit arguments, a 30-second timeout, `onFailure: "block"`, and an identifiable status message. A successful hook produces no output. Hooks block only on a confirmed country, IP or policy failure; a connection that cannot be verified, for example on a slow network, is allowed, as in the monitor. A blocked prompt returns `2`, so it is not sent, and the explanation on stderr is shown only to you. A blocked tool call ends Claude's turn with a stop reason that is shown only to you, so the reason never becomes part of the conversation.
 
-Hooks share one verdict, stored in `$XDG_RUNTIME_DIR/claude-geo-guard/verdict` (a memory-backed directory; the state directory when it is unset). The monitor updates it after every check, and it stays valid for one monitor interval plus a 20-second check allowance; hook-only verdicts last 15 seconds. Policy and `/etc/hosts` edits invalidate the entry when used. The monitor clears it when it observes a routing change and when it stops; detection can race a hook. While a fresh verdict allows access, the installed shell wrapper answers in a few milliseconds without starting Python or using the network. Otherwise one hook runs the check while parallel hooks wait for its result, which stays valid for 15 seconds. A denial is never reused: the next prompt checks again, so you can continue as soon as the connection is fixed. A proxy environment always reaches the full hook, which denies it. Errors and timeouts require Code's documented fail-closed handling. Existing groups and handlers retain their order, and unrelated settings retain their values. Invalid/ambiguous JSON and conflicting guard edits abort safely.
+Hooks share one verdict, stored in `$XDG_RUNTIME_DIR/claude-geo-guard/verdict` (a memory-backed directory; the state directory when it is unset). The monitor updates it after every check, and it stays valid for one monitor interval plus a 20-second check allowance; hook-only verdicts last 15 seconds. Policy and hosts-file edits invalidate the entry when used. The monitor clears it when it observes a routing change and when it stops; detection can race a hook. While a fresh verdict allows access, the installed shell wrapper answers in a few milliseconds without starting Python or using the network. Otherwise one hook runs the check while parallel hooks wait for its result, which stays valid for 15 seconds. A denial is never reused: the next prompt checks again, so you can continue as soon as the connection is fixed. A proxy environment always reaches the full hook, which denies it. Errors and timeouts require Code's documented fail-closed handling. Existing groups and handlers retain their order, and unrelated settings retain their values. Invalid/ambiguous JSON and conflicting guard edits abort safely.
 
 Anthropic documents that local Desktop Code sessions share these settings and hooks. This installer checks the **standalone CLI's** version, not Desktop's bundled engine. Verify all three events and failure handling in an actual local Desktop session before relying on them. Managed settings, project restrictions, disabled hooks, different config directories, or engine changes can prevent execution. `CLAUDE_CONFIG_DIR` overrides are rejected by installation. Remote sessions run on another execution host: even when hooks are installed there, they check **that host's** egress, not your laptop's. This version does not configure remote hosts.
 

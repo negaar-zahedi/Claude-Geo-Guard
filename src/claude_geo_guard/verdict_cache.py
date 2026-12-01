@@ -8,8 +8,8 @@ reused later; it only answers hooks that were already waiting for that check.
 import os
 import tempfile
 import time
-from pathlib import Path
 
+from . import dns_guard
 from .checker import DEADLINE_SECONDS
 from .storage import lock
 
@@ -17,7 +17,7 @@ HOOK_SECONDS = 15
 # The monitor's next check starts one interval after the previous one finished.
 MONITOR_SLACK_SECONDS = DEADLINE_SECONDS
 PROXIES = ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
-HOSTS = Path("/etc/hosts")
+HOSTS = dns_guard.hosts_path()
 STATES = ("allow", "unverified", "deny")
 
 

@@ -65,7 +65,7 @@ def wait_until_ready(paths, systemd, timeout=READY_TIMEOUT_SECONDS):
 
 
 def launch(paths, args):
-    if sys.platform == "darwin":
+    if sys.platform in {"darwin", "win32"}:
         return backend("application").launch(paths, args)
     systemd = backend("systemd")
     if not args:

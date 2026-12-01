@@ -10,14 +10,14 @@ test:
 lint:
 	$(RUFF) check .
 	$(RUFF) format --check .
-	$(SHELLCHECK) install.sh uninstall.sh
+	$(SHELLCHECK) install.sh uninstall.sh packaging/linux/build.sh packaging/macos/build_dmg.sh
 	$(PYTHON) -m compileall -q src
 
 check: lint test
 
 package:
 	$(PYTHON) -m build
-	$(PYTHON) -m twine check dist/*
+	$(PYTHON) -m twine check dist/*.whl dist/*.tar.gz
 
 # Deliberately performs a real request; denied locations exit 2.
 smoke-live:

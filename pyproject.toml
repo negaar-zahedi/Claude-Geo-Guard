@@ -4,13 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claude-geo-guard"
-version = "0.13.0"
-description = "Best-effort Linux and macOS launch and runtime geolocation guard for Claude"
+version = "0.14.0"
+description = "Best-effort Linux, macOS and Windows launch and runtime geolocation guard for Claude"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-classifiers = ["Operating System :: POSIX :: Linux", "Programming Language :: Python :: 3"]
+classifiers = [
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+]
 
 [project.scripts]
 claude-geo-guard = "claude_geo_guard.cli:main"
@@ -18,6 +23,9 @@ claude-geo-guard = "claude_geo_guard.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["claude_geo_guard*"]
+
+[tool.setuptools.package-data]
+"claude_geo_guard.app" = ["assets/*"]
 
 [tool.ruff]
 line-length = 100

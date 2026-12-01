@@ -37,11 +37,11 @@ def parse(raw):
     return data
 
 
-def owned_groups(command):
+def owned_groups(command, args=("hook",)):
     handler = {
         "type": "command",
         "command": str(command),
-        "args": ["hook"],
+        "args": list(args),
         "timeout": 30,
         "onFailure": "block",
         "statusMessage": MARKER,

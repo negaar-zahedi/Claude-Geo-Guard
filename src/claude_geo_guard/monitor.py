@@ -5,7 +5,7 @@ import subprocess
 import threading
 import time
 
-from . import config, executables, health, verdict_cache
+from . import config, executables, health, logs, verdict_cache
 from .checker import Verdict, check
 from .desktop_launcher import LaunchBlocked
 from .platforms import backend
@@ -369,8 +369,11 @@ class RouteWatch:
         self.callback = callback
         self.watcher = None
         self.retry = 0.0
+        self.unsupported = False
 
     def ensure(self):
+        if self.unsupported:
+            return
         if self.watcher is not None and self.watcher.alive():
             return
         if time.monotonic() < self.retry:
@@ -381,6 +384,9 @@ class RouteWatch:
             self.close()
         try:
             self.watcher = watch(self.callback)
+            if self.watcher is None:
+                # Platforms without a kernel event source simply poll at the interval.
+                self.unsupported = True
         except (OSError, ValueError, RuntimeError) as error:
             _log("route_watch_unavailable", logging.WARNING, error_type=type(error).__name__)
 
@@ -441,8 +447,12 @@ def run(paths, interval=None, grace=None, pause_limit=None):
     wake = Wake()
     stop = wake.stop
     for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, wake.halt)
+        try:
+            signal.signal(sig, wake.halt)
+        except (OSError, ValueError):
+            pass
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    logs.configure(paths)
     alerts = RuntimeAlerts(stop)
     routes = RouteWatch(wake.poke)
     quarantine = None

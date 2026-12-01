@@ -14,6 +14,7 @@ from . import (
     installer,
     install_prompts,
     history,
+    logs,
     monitor,
     reports,
     shell,
@@ -31,6 +32,9 @@ class CommandParser(argparse.ArgumentParser):
 Geolocation checks for Claude Code and Desktop.
 
 Usage: claude-geo-guard <command> [options]
+
+Open
+  app               Open the Claude Guard window
 
 Inspect
   check             Verify your current connection
@@ -50,6 +54,7 @@ Service
   version           Show the installed version
 
 Examples
+  claude-geo-guard app                 Open the settings window
   claude-geo-guard logs -f             Follow monitor events live
   claude-geo-guard logs --since today  Review today's events
   claude-geo-guard check --json        Get a machine-readable verdict
@@ -72,33 +77,31 @@ def nonnegative(value):
     return number
 
 
-def show_logs(args):
-    if sys.platform != "linux":
-        raise ValueError("logs currently requires Linux and a systemd user journal")
-    command = [
-        "journalctl",
-        "--user",
-        "--unit=claude-geo-guard.service",
-        f"--lines={args.lines}",
-        "--output=json" if args.json else "--output=short-iso",
-    ]
+def show_logs(args, paths):
     if args.follow:
-        command.append("--follow")
-    if args.since:
-        command.extend(["--since", args.since])
-    if args.no_pager or args.follow or not sys.stdout.isatty():
-        command.append("--no-pager")
-    try:
-        return subprocess.run(command).returncode
-    except KeyboardInterrupt:
+        try:
+            logs.follow(paths, args.lines)
+        except KeyboardInterrupt:
+            pass
         return 0
+    if args.json:
+        print(json.dumps(logs.entries(paths, args.lines, args.since), indent=2))
+    else:
+        print(logs.text(paths, args.lines, args.since))
+    return 0
 
 
 def parser():
     root = CommandParser(prog="claude-geo-guard", description="Claude Geo Guard")
     root.add_argument("--version", action="version", version=__version__)
     sub = root.add_subparsers(dest="command", parser_class=argparse.ArgumentParser)
-    logs = sub.add_parser("logs", description="Read the runtime monitor's systemd user journal.")
+    app = sub.add_parser("app", help="open the Claude Guard settings window")
+    app.add_argument(
+        "--port", type=int, default=0, help="port for the local window (0 = choose one)"
+    )
+    app.add_argument("--no-browser", action="store_true", help="print the address only")
+    app.add_argument("--idle-timeout", type=float, default=1800, help=argparse.SUPPRESS)
+    logs = sub.add_parser("logs", description="Read the runtime monitor log.")
     logs.add_argument("-f", "--follow", action="store_true", help="follow new events; Ctrl-C exits")
     logs.add_argument(
         "-n",
@@ -109,8 +112,8 @@ def parser():
         help="number of recent entries (default: 100)",
     )
     logs.add_argument("--since", metavar="TIME", help="start time, e.g. today or '10 minutes ago'")
-    logs.add_argument("--no-pager", action="store_true", help="print directly without a pager")
-    logs.add_argument("--json", action="store_true", help="output journal entries as JSON")
+    logs.add_argument("--no-pager", action="store_true", help=argparse.SUPPRESS)
+    logs.add_argument("--json", action="store_true", help="output log entries as JSON")
     sub.add_parser("version", help="show the Claude Geo Guard version")
     for name in ("check", "doctor"):
         sub.add_parser(name).add_argument(
@@ -183,9 +186,12 @@ def parser():
 
 def _hook_input():
     try:
-        if sys.stdin.isatty() or not select.select([sys.stdin], [], [], 1)[0]:
+        if sys.stdin.isatty():
             return None
-        event = json.load(sys.stdin)
+        # select() only accepts sockets on Windows; a hook's stdin ends with its JSON.
+        if os.name != "nt" and not select.select([sys.stdin], [], [], 1)[0]:
+            return None
+        event = json.loads(sys.stdin.buffer.read() or b"null")
     except (AttributeError, OSError, TypeError, ValueError, RecursionError):
         return None
     return event if isinstance(event, dict) else None
@@ -206,9 +212,10 @@ def _cursor_hook_response(event):
 
 def install_help():
     print("\nUseful commands (open a new terminal):")
+    print("  claude-geo-guard app        Open the Claude Guard window")
     print("  claude-geo-guard check      Verify your connection")
-    print("  claude-geo-guard last-stop  Explain the last monitor closure (Linux)")
-    print("  claude-geo-guard logs -f    Follow monitor events (Linux)")
+    print("  claude-geo-guard last-stop  Explain the last monitor closure")
+    print("  claude-geo-guard logs -f    Follow monitor events")
 
 
 def main(argv=None):
@@ -222,10 +229,19 @@ def main(argv=None):
         return 0
     paths = Paths.current()
     try:
+        if args.command == "app":
+            from .app.desktop import open_window
+
+            return open_window(
+                paths,
+                port=args.port,
+                browser=not args.no_browser,
+                idle_timeout=args.idle_timeout,
+            )
         if args.command == "logs":
-            return show_logs(args)
+            return show_logs(args, paths)
         if args.command == "last-stop":
-            print(history.report(history.last_stop()))
+            print(history.report(history.last_stop(paths)))
             return 0
         backend("environment")
         if args.command == "hook":
@@ -303,7 +319,8 @@ def main(argv=None):
                 print(f"Previous contents: {result['backup_journal']}", file=sys.stderr)
             if not plan["enabled"]:
                 print(config.DISABLED_MESSAGE)
-            print(shell.routing_message(paths.bin / "claude"), file=sys.stderr)
+            claude = paths.bin / ("claude.cmd" if sys.platform == "win32" else "claude")
+            print(shell.routing_message(claude), file=sys.stderr)
             if interactive:
                 install_prompts.heading("Installation complete")
                 print(f"Backups: {paths.manifest.parent / 'backups'}")

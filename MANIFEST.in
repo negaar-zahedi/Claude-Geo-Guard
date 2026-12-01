@@ -1,5 +1,7 @@
 include LICENSE README.md .github/CONTRIBUTING.md .github/SECURITY.md
 include install.sh uninstall.sh run.py Makefile requirements/dev.txt
-recursive-include docs *.md
+recursive-include docs *.md *.png *.jpg
 recursive-include templates *.service *.json
 recursive-include tests *.py
+recursive-include src/claude_geo_guard/app/assets *
+recursive-include packaging *

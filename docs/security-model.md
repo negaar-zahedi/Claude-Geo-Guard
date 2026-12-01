@@ -21,6 +21,12 @@ Detected route changes pause the same processes while the monitor checks the new
 
 The enforcement point is the moment processes are stopped. Data already handed to the kernel, and requests already sent, cannot be recalled, and Anthropic's servers may keep processing them. A window process that connects while paused can send for up to two seconds before it is stopped. This is process control, not a network firewall.
 
+## The local window
+
+The desktop app is a loopback-only web server, not a remote service. It listens on `127.0.0.1` with a random high port and a 256-bit path token. Every request must carry that token in the path and name loopback in `Host`; state-changing requests must also send `X-Guard-Token` in a header, which forces a same-origin request and blocks a malicious page from driving the API through the user's browser. There is no CORS header, no directory serving, a fixed asset allowlist, a 256 KB body cap and a restrictive Content-Security-Policy. The address file is written with mode `0600`.
+
+The window can read settings, run the same live check as the CLI, change policy, install or repair the guard, and uninstall it. That is intentionally the same authority the owning user has in a terminal. It never accepts a path from the page except the two documented Claude executable options, and it never executes page-supplied commands. The server stops after 30 minutes without a request, unless started with `--no-browser` for diagnostics.
+
 ## Not provided
 
 - **Per-request network enforcement.** Polls default to a 15-second wait between cycles, plus verification time; on Linux, routing events start a check immediately. Requests may be made until processes are paused, and on macOS during up to 5 seconds of graceful termination. No guaranteed upper response bound applies when the OS/service is suspended, overloaded or unhealthy.

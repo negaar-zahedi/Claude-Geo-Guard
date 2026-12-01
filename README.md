@@ -1,10 +1,35 @@
 # Claude Geo Guard
 
-Check the public country and IP before opening Claude Code or Claude Desktop on macOS and Linux. If verification fails, the guard blocks the launch. A background monitor periodically checks running Desktop processes.
+Check the public country and IP before opening Claude Code or Claude Desktop on **macOS, Windows and Linux**. If verification fails, the guard blocks the launch. A background monitor periodically checks running Desktop processes.
+
+The desktop app is the recommended way to use it: choose a country once, press **Install protection**, and the window shows what the guard is doing. Everything works offline from local files; nothing is sent to this project.
+
+![The Claude Guard window showing a protected connection, the allowed country and recent activity.](docs/guard-window.jpg)
+
+## Download
+
+Grab the installer for your system from [Releases](https://github.com/mhbahmani/Claude-Geo-Guard/releases/latest):
+
+| System | File | Notes |
+|---|---|---|
+| Windows 10/11 (x64) | `Claude-Guard-Setup-<version>-x64.exe` | Per-user install, no administrator rights or Windows service |
+| macOS 11+ (Apple silicon) | `Claude-Guard-<version>-arm64.dmg` | Drag to Applications. First open: right-click → Open |
+| macOS 11+ (Intel) | `Claude-Guard-<version>-x86_64.dmg` | Same |
+| Linux (x86_64) | `Claude-Guard-<version>-x86_64.AppImage` | `chmod +x` and run, or install the `.deb` |
+
+The macOS builds are signed ad hoc, not notarized. If Gatekeeper refuses the first launch, right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine "/Applications/Claude Guard.app"`.
+
+## After installing the app
+
+1. Open **Claude Guard**.
+2. Pick the country your VPN or network exits from, then press **Install protection**.
+3. Quit Claude completely and reopen it from the guarded shortcut or the **claude** command.
+
+The window has four useful screens: **Overview** (status and a live check), **Activity** (what the monitor decided), **Settings** (country, interval, IP allowlist, enable/disable) and **Diagnostics**. The interface is available in English and Persian, with right-to-left layout. Every interface string lives in [`src/claude_geo_guard/app/assets/i18n.json`](src/claude_geo_guard/app/assets/i18n.json), so translating or rewording the window is a single JSON edit.
 
 ![Claude Geo Guard blocks a Desktop launch because the detected country is France and the allowed country is Germany.](docs/guard-country-mismatch.png)
 
-## Install
+## Terminal install (macOS and Linux)
 
 With curl, Python 3.10+ and Claude Code 2.1.295+ installed, run this in a terminal as your regular user:
 
@@ -16,9 +41,12 @@ Run without flags for guided setup. Press Enter to accept each value in brackets
 
 ## After installation
 
-- **macOS:** Open `~/Applications/Claude Guard.app` and pin it to the Dock. Opening the original Claude.app bypasses the pre-launch check.
+- **macOS:** Open `~/Applications/Claude Guarded.app` and pin it to the Dock. Opening the original Claude.app bypasses the pre-launch check.
+- **Windows:** Use the **Claude** Start Menu shortcut, which now runs the guarded launcher. Opening `Claude.exe` directly bypasses the pre-launch check; the monitor still checks it while it runs.
 - **Ubuntu or Debian:** Open Claude from its guarded applications-menu entry.
 - **CLI:** Open a new terminal and run `claude-geo-guard check` to verify your connection. Then use `claude` as usual.
+- **Window:** Run `claude-geo-guard app` at any time, or open the installed Claude Guard shortcut.
+- **After updating the app:** open **Settings → Repair installation** so the wrappers, hooks and monitor use the new version.
 
 Setup asks whether to enable the guard immediately. Press Enter for yes on first install, or choose no to enable it later with `claude-geo-guard enable`. Use `claude-geo-guard disable` to turn protection off again. While disabled, the CLI wrapper and Desktop launcher warn before opening Claude, hooks allow actions, and the runtime monitor stays idle.
 
@@ -28,7 +56,7 @@ Cursor can import Claude Code hooks. The guard silently skips Cursor Agent’s o
 
 Run `claude-geo-guard check` for a connection report or `claude-geo-guard doctor` to diagnose the installation. Add `--json` to either command for scripts.
 
-Run `claude-geo-guard` without arguments for the command guide. On Linux, inspect the runtime monitor journal with:
+Run `claude-geo-guard` without arguments for the command guide. Inspect the runtime monitor with:
 
 ```sh
 claude-geo-guard last-stop               # Explain the last recorded closure
@@ -38,13 +66,19 @@ claude-geo-guard logs -n 200 --since today
 claude-geo-guard logs --json --no-pager  # Journal JSON for scripts
 ```
 
-`last-stop` reads retained Linux journal records; it does not run a new connection check. It shows when the monitor requested termination, why, and the country evidence recorded at that time. It does not cover application crashes or manual exits. Use `check` for your connection now, `doctor` for installation diagnostics, and `doctor --json` for the former `status` output.
+`last-stop` reads retained monitor records (the systemd journal on Linux, the monitor log elsewhere); it does not run a new connection check. It shows when the monitor requested termination, why, and the country evidence recorded at that time. It does not cover application crashes or manual exits. Use `check` for your connection now, `doctor` for installation diagnostics, and `doctor --json` for the former `status` output.
 
 To remove the guard, run `claude-geo-guard uninstall`.
 
 ## Configuration
 
-Settings live in `~/.config/claude-geo-guard/config.json` (`$XDG_CONFIG_HOME/claude-geo-guard/config.json` when set; `~/Library/Application Support/claude-geo-guard/config.json` on macOS). Edit it with any text editor and save valid JSON. Reinstalling keeps your values. The monitor rereads the file at every check, so no service restart is needed. The last column says what has to happen before a change applies.
+Settings live in `~/.config/claude-geo-guard/config.json` (`$XDG_CONFIG_HOME/claude-geo-guard/config.json` when set; `~/Library/Application Support/claude-geo-guard/config.json` on macOS; `%APPDATA%\claude-geo-guard\config.json` on Windows). The app writes this file for you. Reinstalling keeps your values. The monitor rereads the file at every check, so no restart is needed. The last column says what has to happen before a change applies.
+
+| Platform | Data and state | Configuration |
+|---|---|---|
+| Linux | `~/.local/share/claude-geo-guard`, `~/.local/state/claude-geo-guard` | `~/.config/claude-geo-guard` |
+| macOS | `~/Library/Application Support/claude-geo-guard` | same |
+| Windows | `%LOCALAPPDATA%\claude-geo-guard` | `%APPDATA%\claude-geo-guard` |
 
 | Key | Default | Meaning | Applies |
 |---|---|---|---|
@@ -52,7 +86,7 @@ Settings live in `~/.config/claude-geo-guard/config.json` (`$XDG_CONFIG_HOME/cla
 | `allowed_country` | `"GB"` | ISO country code every check must report. Or run `claude-geo-guard set-country CODE`. | Next check |
 | `allowed_ips` | `[]` | Exact public IPv4/IPv6 addresses that must also match; `[]` disables IP matching. | Next check |
 | `split_tunnel` | `false` | Skips the ifconfig.io probe and checks only the Claude endpoints. | Next check |
-| `timezone` | `null` | IANA timezone such as `"Europe/London"` for Claude processes; `null` keeps the system timezone. Or run `claude-geo-guard set-timezone ZONE`. | Quit and reopen Claude Desktop; start a new `claude` session |
+| `timezone` | `null` | IANA timezone such as `"Europe/London"` for Claude processes; `null` keeps the system timezone. macOS and Linux only; Windows uses the system timezone. Or run `claude-geo-guard set-timezone ZONE`. | Quit and reopen Claude Desktop; start a new `claude` session |
 | `interval` | `15` | Seconds between monitor checks, 5 to 300. | After the current wait |
 | `grace` | `5` | macOS only: seconds between a graceful and a forced close, 0 to 30. | Next closure |
 | `success_notifications` | `true` | Shows a "connection verified" popup when a guarded Desktop launch passes. | Next Desktop launch |
@@ -74,7 +108,8 @@ For a GB policy, both Claude destinations must report GB even in split-tunnel mo
 
 ```mermaid
 flowchart TD
-    Mac["macOS: Claude Guard.app"] --> Launch["Check before launch"]
+    Mac["macOS: Claude Guarded.app"] --> Launch["Check before launch"]
+    Win["Windows: guarded Start Menu shortcut"] --> Launch
     Linux["Linux: guarded desktop entry"] --> Launch
     CLI["Terminal: claude wrapper"] --> Launch
     Launch -->|Pass| Start["Open Claude"]
@@ -84,7 +119,7 @@ flowchart TD
     Action -->|Pass| Allow["Continue action"]
     Action -->|Deny| Reject["Block action"]
 
-    Monitor["launchd or systemd user monitor"] -->|While Desktop runs| Recheck["Recheck periodically"]
+    Monitor["launchd, systemd or Windows logon monitor"] -->|While Desktop runs| Recheck["Recheck periodically"]
     Recheck -->|Pass| Keep["Leave Desktop running"]
     Recheck -->|Offline after 3 tries| Keep
     Recheck -->|Mismatch or hard failure| Pause["Pause Claude's network side; window stays usable"]
@@ -94,7 +129,7 @@ flowchart TD
 
 ## Why “best effort”?
 
-Suppose your VPN disconnects just after Desktop passes a check. The monitor waits **15 seconds by default** between checks. Claude can send traffic during that wait and while the next check runs. On Linux, a routing change wakes the monitor immediately and pauses Claude's network side until the new network is verified, which narrows the window but does not close it. A failed check pauses rather than closes Desktop; it reconnects after the next passing check. Launching the original Desktop executable directly also skips the first check, leaving the monitor to detect it later.
+Suppose your VPN disconnects just after Desktop passes a check. The monitor waits **15 seconds by default** between checks. Claude can send traffic during that wait and while the next check runs. On Linux, a routing change wakes the monitor immediately and pauses Claude's network side until the new network is verified, which narrows the window but does not close it. A failed check pauses rather than closes Desktop; it reconnects after the next passing check. On Windows, the monitor polls at the check interval, suspends Claude's processes with `NtSuspendProcess` while a failure is unresolved, and does not use a network namespace, so the window can stop responding during that pause. Launching the original Desktop executable directly also skips the first check, leaving the monitor to detect it later.
 
 The two Claude traces test destination-specific routing directly. For example, if the web trace sees a UK IP but the API trace sees a German IP, a GB policy denies access in either mode. A passing result describes those probe connections at that moment. A later request, another hostname, or a proxy configured inside Claude can use a different route. The guard cannot enforce the route of every application request.
 

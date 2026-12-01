@@ -6,9 +6,15 @@ import sys
 from datetime import datetime, timezone
 
 
-def last_stop():
+def last_stop(paths=None):
     if sys.platform != "linux":
-        raise ValueError("last-stop currently requires Linux and a systemd user journal")
+        from . import logs
+        from .paths import Paths
+
+        for event in reversed(logs.entries(paths or Paths.current(), 2000)):
+            if event.get("event") == "runtime_stop_requested":
+                return {**event, "time": event.get("time", "Time unavailable")}
+        return None
     result = subprocess.run(
         [
             "journalctl",

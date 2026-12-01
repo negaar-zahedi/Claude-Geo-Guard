@@ -19,7 +19,11 @@ The checker returns an explicit `Verdict`; an exception from network operations 
 | `process_manager`, `monitor` | Exact executable/UID/ancestry evidence, pidfds, periodic policy |
 | `linux/systemd`, `linux/shell` | User-unit generation and marked Bash/Zsh blocks |
 | `storage`, `installer` | Atomic files, durable recovery journals, installation lifecycle |
-| `cli`, `paths` | Commands, diagnostic distinctions, XDG layout |
+| `app/service`, `app/server` | The local window: validated actions, token/Host checks, JSON API |
+| `app/assets` | The bilingual window: HTML, CSS and JavaScript, no external requests |
+| `logs` | Portable monitor log file used by the window and `logs` command |
+| `platforms/windows` | Process control, routes, logon monitor, shortcut guard, PATH |
+| `cli`, `paths` | Commands, diagnostic distinctions, per-platform layout |
 
 ## Timezone scope
 
@@ -37,7 +41,7 @@ The manifest records the stable launcher path of each guarded command, such as `
 
 The installed bootstrap pins the home, data, config and state directories chosen at installation. Hooks, launchers and the monitor therefore read the same policy regardless of the caller's XDG variables, which are still passed unchanged to Claude.
 
-`verdict_cache.py` shares the latest verdict between the monitor and hooks as one line: expiry, state (`allow`, `unverified` or `deny`) and a message for the user. The monitor writes it after each check without fsync, in the runtime directory, and removes it when the routing fingerprint changes or the monitor stops. The installed `claude-geo-guard` wrapper reads it with shell builtins and one `date` call, and exits before Python when a fresh entry allows access. It treats the entry as stale if `config.json` or `/etc/hosts` is newer, or if Cursor or proxy variables are set. The Python hook takes `verdict.lock`, rereads the entry, and runs at most one check for all waiting hooks. Denials expire immediately, so they answer only hooks that waited for that check.
+`verdict_cache.py` shares the latest verdict between the monitor and hooks as one line: expiry, state (`allow`, `unverified` or `deny`) and a message for the user. The monitor writes it after each check without fsync, in the runtime directory, and removes it when the routing fingerprint changes or the monitor stops. The installed `claude-geo-guard` wrapper reads it with shell builtins and one `date` call, and exits before Python when a fresh entry allows access. It treats the entry as stale if `config.json` or the platform hosts file is newer, or if Cursor or proxy variables are set. The Python hook takes `verdict.lock`, rereads the entry, and runs at most one check for all waiting hooks. Denials expire immediately, so they answer only hooks that waited for that check.
 
 A denied `Verdict` is marked transient when nothing contradicts the policy. Examples are timeouts, DNS or connection failures, HTTP 429 or 5xx responses, no public route, a kill switch blocking every family, or a route change that came with no mismatch. A runtime monitor check that fails transiently is repeated after 1 and then 3 seconds. After three failures in a row, or at once when no route exists, the monitor enters offline mode: running apps stay open and it keeps checking at the normal interval. Mismatches and any other failure hand Claude to the quarantine described below. An allowed verdict records the routing fingerprint it verified. On Linux, `ip monitor` wakes the monitor on route, rule and address events without moving the periodic schedule. When the routing fingerprint differs from every network that was verified, or tolerated while offline, the monitor sends SIGSTOP to Claude's network-capable processes without a controlling terminal. It checks up to three times, allowing further attempts to start for about 10 seconds after the initial check; an in-flight check can extend the pause. It then sends SIGCONT, or hands the processes to the quarantine on a mismatch. A network that is unreachable during that pause is tolerated as offline. Terminal sessions are left running, because stopping a foreground job returns the terminal to the shell. Their hooks allow transient failures but block confirmed policy or hard failures. Termination resumes a paused process right after SIGTERM so the signal can be handled.
 
@@ -63,9 +67,15 @@ Uninstall plans all conflicts first. Hooks are identified through their guard ex
 
 A power loss/SIGKILL cannot execute an in-process rollback. Journals survive for manual recovery. Advisory locks cannot prevent a third-party editor from changing the same file between the last read and rename. Configuration files should not be edited during installation. Symlinked target files are rejected rather than replacing a link or guessing its owner's intent.
 
-## Future portability
+## Platform adapters
 
-Only the Linux adapters are implemented. Platform abstraction points are route discovery, application registration, process inspection, service lifecycle and shell integration. macOS/Windows require their own reviewed implementations; the CLI rejects non-Linux systems.
+`platforms/__init__.py` selects `linux`, `macos` or `windows` and publishes only the adapters that platform implements. The shared checkpoint code calls the same five abstractions: route discovery, application registration, process inspection, service lifecycle and shell integration.
+
+- **Linux** uses `ip -j`, desktop entries, pidfds, systemd user scopes and a systemd unit.
+- **macOS** uses `route`/`scutil`, a `codesign`-verified applet, libproc, SIGSTOP/SIGTERM and a LaunchAgent.
+- **Windows** uses `Get-NetRoute` through PowerShell, `GetExtendedTcpTable`, Toolhelp snapshots and Win32 process handles, `NtSuspendProcess`, a guarded Start Menu shortcut and a hidden `HKCU\...\Run` logon monitor. It has no cgroup, no route-change notification and no IANA timezone override.
+
+The Windows adapter is written against documented Win32 APIs but is not yet exercised on a physical Windows machine in this repository's test suite; the cross-platform tests cover its decisions with fakes. Treat a Windows runtime pause as best effort, and report what the Diagnostics screen shows if it differs from the documentation.
 
 ## Stronger isolation: investigated, deferred
 

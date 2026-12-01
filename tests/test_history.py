@@ -55,8 +55,24 @@ def test_report_handles_legacy_missing_fields_and_control_characters(monkeypatch
     assert "\x1b" not in result
 
 
+def test_portable_log_supplies_last_stop(monkeypatch, isolated):
+    from claude_geo_guard import logs
+
+    monkeypatch.setattr(history.sys, "platform", "darwin")
+    target = logs.path(isolated)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        '2026-01-01T00:00:00 {"event": "monitor_ready"}\n'
+        '2026-01-01T00:01:00 {"event": "runtime_stop_requested", "reason": "mismatch",'
+        ' "allowed_country": "GB", "countries": {"4": "DE"}, "process_count": 2}\n'
+    )
+    event = history.last_stop(isolated)
+    assert event["reason"] == "mismatch"
+    assert "IPv4: DE" in history.report(event)
+
+
 def test_command_uses_history_without_live_check(monkeypatch, capsys):
-    monkeypatch.setattr(history, "last_stop", lambda: None)
+    monkeypatch.setattr(history, "last_stop", lambda paths=None: None)
     monkeypatch.setattr(cli, "check", Mock(side_effect=AssertionError("no live check")))
     assert cli.main(["last-stop"]) == 0
     assert "No recorded monitor closure" in capsys.readouterr().out
@@ -67,5 +83,5 @@ def test_status_removed_and_installer_helpers(capsys):
         cli.parser().parse_args(["status"])
     cli.install_help()
     output = capsys.readouterr().out
-    assert output.count("claude-geo-guard") == 3
+    assert output.count("claude-geo-guard") == 4
     assert "last-stop" in output

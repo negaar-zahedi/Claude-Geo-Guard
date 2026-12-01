@@ -1,13 +1,21 @@
 """Optional TZ environment override for newly launched Claude processes."""
 
 import os
+import sys
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+WINDOWS_MESSAGE = (
+    "a Claude timezone override is available on macOS and Linux only; "
+    "on Windows Claude uses the system timezone"
+)
 
 
 def normalize_timezone(value):
     if value is None or value == "inherit":
         return None
+    if sys.platform == "win32":
+        raise ValueError(WINDOWS_MESSAGE)
     if not isinstance(value, str):
         raise ValueError("timezone must be an IANA name, e.g. Europe/London, or inherit")
     value = value.strip()

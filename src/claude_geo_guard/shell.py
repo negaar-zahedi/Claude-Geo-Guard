@@ -1,5 +1,6 @@
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -28,6 +29,8 @@ def remove(text, managed):
 
 def routing_message(wrapper):
     """Probe fresh interactive shell resolution without invoking the user's claude."""
+    if os.name == "nt":
+        return windows_routing_message(wrapper)
     shell = os.environ.get("SHELL", "")
     name = Path(shell).name
     direct = shlex.quote(str(wrapper))
@@ -82,3 +85,20 @@ builtin printf '\nGEO_GUARD_ROUTE=%s\n' "$result"
     else:
         reason = f"Could not verify how {name} resolves claude."
     return f"WARNING: {reason} Run '{inspect}' in a new terminal. To ensure guarded launches, invoke {direct} directly."
+
+
+def windows_routing_message(wrapper):
+    direct = str(wrapper)
+    resolved = shutil.which("claude")
+    if resolved is None:
+        return f"WARNING: claude is not on PATH yet. Open a new terminal, or run {direct} directly."
+    try:
+        same = Path(resolved).resolve() == Path(wrapper).resolve()
+    except OSError:
+        same = False
+    if same:
+        return f"Verified: this terminal resolves claude to {direct}."
+    return (
+        f"WARNING: claude resolves to {resolved}, which does not use the guard. Open a new "
+        f"terminal after signing out, or run {direct} directly."
+    )

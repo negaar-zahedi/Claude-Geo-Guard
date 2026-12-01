@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0
+
+- **Windows support.** A new adapter adds route and address discovery, exact-path process inspection through Win32, `NtSuspendProcess` pause/resume, TCP ownership checks, a guarded Start Menu shortcut, a hidden per-user logon monitor and a reversible per-user PATH entry. Windows needs no administrator rights and installs no service. The IANA timezone override is not applied there.
+- **A real end-user window.** `claude-geo-guard app` starts a loopback-only server with an unguessable token, Host validation, a strict asset allowlist and a JSON API. The bundled app uses it for a setup wizard, live status, activity, settings, diagnostics and repair/uninstall. It works without external assets and is available in English and Persian with RTL layout.
+- **Every window string is editable JSON.** English and Persian copy lives in `src/claude_geo_guard/app/assets/i18n.json`; the window fetches it at startup, so reviewing or rewording the interface needs no JavaScript or rebuild.
+- **One-click builds.** A release workflow builds a per-user Inno Setup installer, arm64 and Intel DMGs, an AppImage and a `.deb`, with a shared PyInstaller spec and generated icons.
+- A portable `monitor.log` replaces the Linux-only journal for `claude-geo-guard logs`; the window reads the same file. `--since` still accepts `today`, ISO times and "10 minutes ago".
+- The installed package now includes the window's HTML/CSS/JS assets, and the installer copies non-Python package data.
+- Config, lock, atomic write, hosts-file and verdict-cache handling are now portable; `config.json` still lives beside installer state and remains the only policy source.
+- macOS and Linux behaviour is otherwise unchanged. Windows pauses Claude's processes instead of using a network namespace, and its monitor polls instead of waiting on kernel routing events.
+- The macOS guarded launcher is now **Claude Guarded.app** (it was `Claude Guard.app`) so the downloaded settings window can keep the plain name. After upgrading from 0.13, delete the old `~/Applications/Claude Guard.app` and pin the new **Claude Guarded** app instead.
+
 ## 0.13.0
 
 - Claude Code hooks no longer block prompts or tools when the connection only could not be verified, for example on a slow network. They block only on a confirmed country, IP or policy failure, matching the monitor.

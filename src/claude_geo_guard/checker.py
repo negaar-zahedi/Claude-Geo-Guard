@@ -104,6 +104,9 @@ def query(family: int, host=None, patient=False) -> Egress:
         raise ValueError("unknown trace host")
     connect = "6" if patient else ("3" if host is not None else "2")
     limit = 9 if patient else 6
+    environment = {"PATH": os.environ.get("PATH", os.defpath), "LC_ALL": "C"}
+    if os.name == "nt":
+        environment["SystemRoot"] = os.environ.get("SystemRoot", r"C:\Windows")
     try:
         result = subprocess.run(
             [
@@ -138,7 +141,7 @@ def query(family: int, host=None, patient=False) -> Egress:
                 ENDPOINT if host is None else f"https://{host}/cdn-cgi/trace",
             ],
             capture_output=True,
-            env={"PATH": os.environ.get("PATH", os.defpath), "LC_ALL": "C"},
+            env=environment,
             stdin=subprocess.DEVNULL,
             timeout=limit + 2,
             check=True,
@@ -283,7 +286,9 @@ def check(*, routes=snapshot, request=None, environ=None, allowed_country=None) 
         try:
             dns_guard.check_hosts()
         except (ValueError, OSError):
-            return verdict(False, "protected domain override or unreadable /etc/hosts")
+            return verdict(
+                False, f"protected domain override or unreadable {dns_guard.hosts_path()}"
+            )
         try:
             before = routes()
         except Unroutable as error:

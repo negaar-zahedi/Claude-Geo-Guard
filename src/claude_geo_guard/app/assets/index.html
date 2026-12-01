@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b0f16">
+  <title>Claude Guard</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+  <div class="app" id="app" aria-busy="true">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-mark" src="assets/logo.svg" alt="" width="42" height="42">
+        <div class="brand-text">
+          <strong data-i18n="app.name">Claude Guard</strong>
+          <span id="version" class="brand-version"></span>
+        </div>
+      </div>
+      <nav class="nav" id="nav" aria-label="Sections"></nav>
+      <div class="sidebar-foot">
+        <button class="lang-button" id="language" type="button">
+          <svg class="lang-globe" viewBox="0 0 24 24" width="16" height="16" fill="none"
+            stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 3 2.6 15 0 18M12 3c-2.6 3-2.6 15 0 18"/>
+          </svg>
+          <span id="language-label">فارسی</span>
+        </button>
+        <p class="sidebar-note" id="sidebar-status"></p>
+      </div>
+    </aside>
+    <main class="main" id="main" tabindex="-1">
+      <div class="loading" id="boot">
+        <span class="spinner" aria-hidden="true"></span>
+        <p data-i18n="common.loading">Loading…</p>
+      </div>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="assets/app.js"></script>
+</body>
+</html>

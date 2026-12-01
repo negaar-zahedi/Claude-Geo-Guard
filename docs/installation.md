@@ -2,6 +2,36 @@
 
 Install Claude Desktop and Claude Code using Anthropic's supported installation instructions first. Their installer/package management is outside this project's scope. Run the guard installer as the owning desktop user. Never use sudo for this project.
 
+## Desktop app (recommended for every platform)
+
+Download the file for your system from the [latest release](https://github.com/mhbahmani/Claude-Geo-Guard/releases/latest):
+
+| System | Installer | What it does |
+|---|---|---|
+| Windows 10/11 x64 | `Claude-Guard-Setup-<version>-x64.exe` | Installs under `%LOCALAPPDATA%\Programs\Claude Guard`, adds a Start Menu entry; no admin rights |
+| macOS 11+ | `Claude-Guard-<version>-arm64.dmg` or `-x86_64.dmg` | Drag `Claude Guard.app` to Applications |
+| Linux x86_64 | `Claude-Guard-<version>-x86_64.AppImage` or `claude-guard_<version>_amd64.deb` | Runs from the AppImage, or installs a menu entry with the package |
+
+Open the app, pick the country your connection exits from, and press **Install protection**. The app performs the same journaled installation as the terminal installer: it verifies Claude Code, writes the private package and wrappers, merges hooks, guards the Desktop launcher, and starts the per-user monitor. Settings and the live check are available in the same window.
+
+The installers do not need Python: each one bundles the interpreter and the guard. The macOS bundles are ad hoc signed and not notarized, so the first open may need right-click → Open. On Linux, make the AppImage executable (`chmod +x`) before running it.
+
+### Windows layout and behaviour
+
+| Content | Location |
+|---|---|
+| Desktop app | `%LOCALAPPDATA%\Programs\Claude Guard\` |
+| Private package | `%LOCALAPPDATA%\claude-geo-guard\` |
+| Configuration | `%APPDATA%\claude-geo-guard\config.json` |
+| Manifest, journals and monitor log | `%LOCALAPPDATA%\claude-geo-guard\state\` |
+| Guarded CLI wrappers | `%LOCALAPPDATA%\claude-geo-guard\bin\claude.cmd` and `claude-geo-guard.cmd` |
+| Logon monitor | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` → hidden `wscript` launcher |
+| User PATH | The guard bin directory is placed first in the per-user PATH |
+
+Windows has no cgroup or LaunchAgent. The monitor runs as a hidden per-user process, and a confirmed failure suspends Claude's processes with `NtSuspendProcess`; there is no network namespace, so a pause can freeze Claude's window. Egress checks, hooks and the CLI wrapper behave as on the other platforms. A selected IANA timezone override is not applied on Windows; Claude uses the Windows system timezone, and the settings window says so. Sign out and in if a terminal still resolves the old `claude` command after installation.
+
+## Terminal installer (macOS and Linux)
+
 From any directory, preview the latest release without cloning the repository:
 
 ```sh
@@ -25,7 +55,9 @@ After installation, the guard checks how a fresh interactive Zsh or Bash resolve
 
 ## macOS Desktop
 
-Install from a logged-in graphical session with Claude.app in /Applications or ~/Applications. For a different location, use `./install.sh --desktop-app "/absolute/path/to/Claude.app"`. Open ~/Applications/Claude Guard.app for pre-launch checks and pin it to the Dock. Rerun installation after updating Claude. Preferences, wrappers and backups are under ~/Library/Application Support/claude-geo-guard. The monitor runs as a user LaunchAgent. Use `--skip-desktop` to install only the CLI and hooks.
+Install from a logged-in graphical session with Claude.app in /Applications or ~/Applications. For a different location, use `./install.sh --desktop-app "/absolute/path/to/Claude.app"`. Open ~/Applications/Claude Guarded.app for pre-launch checks and pin it to the Dock. Rerun installation after updating Claude. Preferences, wrappers and backups are under ~/Library/Application Support/claude-geo-guard. The monitor runs as a user LaunchAgent. Use `--skip-desktop` to install only the CLI and hooks.
+
+The guarded launcher is named **Claude Guarded.app** so it does not collide with the downloaded **Claude Guard.app** settings window. Upgrading from 0.13 leaves the old `~/Applications/Claude Guard.app` behind; delete it and pin the new app.
 
 ## Linux prerequisites and paths
 

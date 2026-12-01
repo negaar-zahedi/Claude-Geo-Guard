@@ -47,4 +47,17 @@ Start with `claude-geo-guard doctor`, `type -a claude`, and `systemctl --user st
 
 The monitor journal reports reason categories without observed public addresses. CLI check output and desktop messages now include the returned public IP, and configured allowed IPs are stored in your preferences. If sharing a diagnostic report, inspect it first: paths, application locations, desktop environment and version details are included. Backup journals contain full historical settings and must not be posted publicly.
 
+## Windows
+
+| Symptom | What to do |
+|---|---|
+| SmartScreen or Defender blocks the installer | The build is not code-signed with a commercial certificate. Use **More info → Run anyway**, or download the `.exe` again and compare the release checksum. |
+| `claude` still runs the old command | Sign out and in so the per-user PATH is rebuilt, then run `Get-Command claude` in PowerShell. It should name `%LOCALAPPDATA%\claude-geo-guard\bin\claude.cmd`. |
+| Claude window stops responding during a failure | Windows has no cgroup or network namespace. The monitor suspends Claude's processes while a confirmed failure is unresolved, then resumes them after a passing check. If it stays unresolved for 10 minutes the quarantine closes them, exactly as on Linux. |
+| Background monitor is not ready | Open Claude Guard → Diagnostics. The monitor starts from `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`; a third-party startup manager may have disabled `ClaudeGeoGuard`. Sign out and in after re-enabling it. |
+| Original Claude shortcut was restored | Reinstalling or uninstalling recreates the saved original shortcut. Run **Repair installation** in the app to guard it again. |
+| Settings refuse a timezone | Expected: Windows does not apply a per-Claude `TZ`. Use the Windows system timezone; the option is hidden in the app. |
+| AppImage does not start | `chmod +x Claude-Guard-*.AppImage` first. The AppImage needs the desktop session's FUSE or `--appimage-extract-and-run`; the `.deb` avoids FUSE. |
+| macOS says the app is damaged | The build is ad hoc signed, not notarized. Right-click → Open, or `xattr -dr com.apple.quarantine "/Applications/Claude Guard.app"`. |
+
 Provider failure categories use [curl’s documented error codes](https://curl.se/libcurl/c/libcurl-errors.html): exit 6 is DNS lookup failure, 7 is connection failure, 28 is timeout, 35 is TLS handshake failure, and 60 is certificate validation failure. Exit 22 indicates an HTTP error; the recorded HTTP status can distinguish rate limiting (429) from server errors. Do not assume a timeout means the country changed.

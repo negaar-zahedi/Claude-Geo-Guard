@@ -15,6 +15,9 @@ def isolated(tmp_path, monkeypatch):
     home.mkdir()
     for key, value in {
         "HOME": home,
+        "USERPROFILE": home,
+        "APPDATA": home / "AppData/Roaming",
+        "LOCALAPPDATA": home / "AppData/Local",
         "XDG_DATA_HOME": home / ".local/share",
         "XDG_CONFIG_HOME": home / ".config",
         "XDG_STATE_HOME": home / ".local/state",

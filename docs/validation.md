@@ -1,5 +1,19 @@
 # Validation record
 
+## 0.14.0 work in progress (2026-12-01)
+
+Performed on macOS 26.5.2 arm64 with CPython 3.13.7:
+
+- `tests/test_app.py` and `tests/test_windows.py` pass, as do `tests/test_cli.py`, `tests/test_history.py` and the existing settings/cache/macOS subsets. The full Linux-only suite still requires the CI containers.
+- A real GUI-driven install, live check, settings update, diagnostics, activity log and uninstall ran against a temporary home and a fake `claude` executable. The window was also checked in the in-app browser in English, Persian/RTL and at a narrow viewport.
+- `pyinstaller packaging/claude-geo-guard.spec` built the onedir app and `Claude Guard.app`; the frozen binary answered `--version`, served its assets and ran the window.
+- `packaging/macos/build_dmg.sh` produced a 9.2 MB ad hoc-signed DMG.
+- A wheel built with `python -m build` contains the HTML/CSS/JS assets, installs into a fresh virtualenv and serves the window.
+
+Not performed: any Windows run on physical or virtual hardware, a real Windows Authenticode check, the Inno Setup build, the Linux AppImage/`.deb` build, notarization, and visual acceptance of every screen at desktop width. CI is configured for those builds, but a green workflow has not been recorded here.
+
+## Earlier validation
+
 Latest local automated validation on 2026-11-24:
 
 - Host: Ubuntu 24.04.5 LTS; Python 3.12.3.
