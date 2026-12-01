@@ -130,7 +130,9 @@ if args[0] in ("stop", "disable"):
     # Unique native executable identity; /bin/sleep itself must never be a protected path.
     desktop = tmp_path / "Claude App" / "desktop"
     desktop.parent.mkdir()
-    shutil.copy2("/bin/sleep", desktop)
+    # copy2 tries to preserve macOS SIP flags and fails; the test needs a copy, not metadata.
+    shutil.copyfile("/bin/sleep", desktop)
+    desktop.chmod(0o755)
     applications = Path(os.environ["XDG_DATA_DIRS"]) / "applications"
     applications.mkdir(parents=True)
     entry = applications / "com.anthropic.Claude.desktop"

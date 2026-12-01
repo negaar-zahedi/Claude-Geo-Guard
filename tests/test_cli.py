@@ -1,4 +1,5 @@
 import json
+import sys
 from unittest.mock import Mock
 
 import pytest
@@ -59,6 +60,7 @@ def test_missing_log_file_is_not_an_error(isolated, capsys):
     assert capsys.readouterr().out.strip() == ""
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux package advice")
 @pytest.mark.parametrize(
     "distro_id,version,missing,issue,note",
     [
