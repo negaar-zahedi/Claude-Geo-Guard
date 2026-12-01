@@ -1,8 +1,10 @@
+import platform
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 from . import config, executables, health, installer, cli_launcher, settings_manager
+from .timezone import probe_timezone
 from .checker import check
 from .storage import read, decode
 from .platforms import backend
@@ -54,18 +56,12 @@ def diagnostics(paths):
     except (ValueError, OSError) as error:
         report["timezone"] = None
         issues.append(f"Invalid guard configuration: {error}; edit {paths.guard_config}")
-    if windows:
-        commands = ("curl", "powershell.exe")
-        advice = "install curl and PowerShell (both ship with Windows 10 or later)"
-    elif linux:
-        commands = ("curl", "ip", "systemctl", "desktop-file-validate")
-        advice = "install curl ca-certificates iproute2 systemd desktop-file-utils"
     else:
-        commands = ("curl", "/sbin/route", "/sbin/ifconfig", "/usr/sbin/scutil")
-        advice = "repair the macOS command line tools"
-    for name in commands:
-        if not shutil.which(name):
-            issues.append(f"Missing {name}; {advice}")
+        report["checks_executed"].append("local launch timezone probe")
+        try:
+            report["timezone_probe"] = probe_timezone(paths, report["configuration"])
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            issues.append(f"Timezone launch probe failed: {error}")
     try:
         binary = cli_launcher.discover(paths.bin, (manifest or {}).get("claude_binary"))
         report["claude_code_version"] = cli_launcher.version(binary)
@@ -109,6 +105,29 @@ def diagnostics(paths):
     )
     notes = report["notes"] = []
     managed = {d["target"]: d for d in (manifest or {}).get("desktops", [])}
+    if linux:
+        distro_id = platform.freedesktop_os_release().get("ID")
+        optional_tools = {"desktop-file-validate": "validate desktop entries"}
+        if not managed:
+            optional_tools["systemctl"] = "enable Desktop monitoring"
+        for name, package in backend("environment").command_packages(distro_id).items():
+            if shutil.which(name):
+                continue
+            if purpose := optional_tools.get(name):
+                notes.append(f"Optional tool {name} is missing. Install {package} to {purpose}.")
+            else:
+                issues.append(f"Missing {name}. Install {package}.")
+    elif windows:
+        for name in ("curl", "powershell.exe"):
+            if not shutil.which(name):
+                issues.append(
+                    f"Missing {name}. Install curl and PowerShell "
+                    "(both ship with Windows 10 or later)."
+                )
+    else:
+        for name in ("curl", "/sbin/route", "/sbin/ifconfig", "/usr/sbin/scutil"):
+            if not shutil.which(name):
+                issues.append(f"Missing macOS utility {name}.")
     try:
         entries = desktop_entries.discover(paths) if linux else []
         report["desktop_entries"] = [

@@ -4,7 +4,7 @@ Install Claude Desktop and Claude Code using Anthropic's supported installation 
 
 ## Desktop app (recommended for every platform)
 
-Download the file for your system from the [latest release](https://github.com/mhbahmani/Claude-Geo-Guard/releases/latest):
+Download the file for your system from the [latest release](https://github.com/negaar-zahedi/Claude-Geo-Guard/releases/latest):
 
 | System | Installer | What it does |
 |---|---|---|
@@ -35,7 +35,7 @@ Windows has no cgroup or LaunchAgent. The monitor runs as a hidden per-user proc
 From any directory, preview the latest release without cloning the repository:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mhbahmani/Claude-Geo-Guard/master/install.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/negaar-zahedi/Claude-Geo-Guard/master/install.sh | sh -s -- --dry-run
 ```
 
 Omit `-s -- --dry-run` for interactive installation, or pass options after `sh -s --`. The bootstrap fetches source over HTTPS, runs the installer from a temporary directory, and removes the download on exit. When running from a checkout, the equivalent commands are:
@@ -45,7 +45,7 @@ Omit `-s -- --dry-run` for interactive installation, or pass options after `sh -
 ./install.sh --yes --country GB
 ```
 
-`./install.sh` in a checkout installs that checkout's files, including uncommitted changes. Pass `--release` to download the latest published release instead, or `--dev` for master. The guard's private package under `~/.local/share/claude-geo-guard/lib` is always replaced from the source being installed. Files that were edited or copied there by hand are listed, and their previous contents are kept in the backup journal.
+`./install.sh` in a checkout installs that checkout's files, including uncommitted changes. Pass `--release` to download the latest published release instead, or `--dev` for master. With `--dev`, `claude-geo-guard version` shows the release number and the first eight characters of the installed commit, for example `0.17.0-79cc91bc`. The guard's private package under `~/.local/share/claude-geo-guard/lib` is always replaced from the source being installed. Files that were edited or copied there by hand are listed, and their previous contents are kept in the backup journal.
 
 Dry-run performs read-only environment, JSON, desktop and version checks. It does not write backups, install hooks, contact the provider, start services or launch Claude beyond querying CLI `--version`. Missing requirements or unsupported launch entries abort before mutations. By default all discovered Desktop installations/autostart entries are planned. `--skip-desktop` explicitly requests CLI/hooks-only integration.
 
@@ -61,7 +61,9 @@ The guarded launcher is named **Claude Guarded.app** so it does not collide with
 
 ## Linux prerequisites and paths
 
-Use Ubuntu 22.04+ or Debian 12+ with curl, CA certificates and iproute2. Desktop monitoring requires a systemd user session. Install zenity (GNOME) or kdialog (KDE) for denial dialogs. See the [Linux reference](usage.md#requirements) for optional tools and supported launcher types.
+The guard supports Ubuntu 22.04+, Debian 12+, and Fedora 44+. Install curl, CA certificates, and the `ip` command (`iproute2` on Ubuntu and Debian, `iproute` on Fedora). Desktop monitoring requires a systemd user session. Install zenity (GNOME) or kdialog (KDE) for denial dialogs. See the [Linux reference](usage.md#requirements) for optional tools and supported launcher types.
+
+On Fedora, use `--skip-desktop` for Claude Code alone. Desktop protection requires a compatible native install. Anthropic lists Ubuntu and Debian for its Linux Desktop beta. [Claude Desktop system requirements](https://support.claude.com/en/articles/10065433-install-claude-desktop)
 
 Paths with normal XDG defaults:
 
@@ -84,13 +86,13 @@ While Claude is closed, the Linux monitor sleeps between lightweight executable-
 
 ## Application timezone
 
-Use `./install.sh --yes --country GB --timezone Europe/London` to configure country and timezone together. The timezone is optional and defaults to inheriting the launch environment. Reinstall without `--timezone` to preserve it, or pass `--timezone inherit` to clear it. Later, use `claude-geo-guard set-timezone ZONE` with an IANA name or `inherit`. The change is journaled and only updates config.json; hooks and shell settings are not rewritten.
+Use `./install.sh --yes --country GB --timezone Europe/London` to configure country and timezone together. The timezone is optional and defaults to inheriting from the allowed country. Reinstall without `--timezone` to preserve it, or pass `--timezone inherit` to clear it. Later, use `claude-geo-guard set-timezone ZONE` with an IANA name or `inherit`. The change is journaled and only updates config.json; hooks and shell settings are not rewritten.
 
-Install the OS `tzdata` package if a selected timezone is unavailable. Fully quit and relaunch Claude Desktop and start new CLI sessions to apply the new environment. Existing processes, the operating system timezone and the systemd user manager are unaffected. Select the timezone explicitly; a country can span multiple timezones, so the guard does not guess one.
+Install the OS `tzdata` package if a selected timezone is unavailable. Fully quit and relaunch Claude Desktop and start new CLI sessions to apply the new environment. Existing processes, the operating system timezone and the systemd user manager are unaffected. For countries with several timezones, the guard uses the first entry in tzdata’s `zone.tab`. Select an explicit timezone to use another region.
 
 ## Updating
 
-Review the new source, run checks, then rerun installation. config.json is the only runtime preference source. If it is missing from an installed setup, restore it from backup or pass `--country` and `--timezone` (use `inherit` for the system timezone). Omitted timings default to a 15-second interval and a 5-second grace period. Other missing preferences also return to defaults; no settings are imported from the ownership manifest. The manifest preserves initial before-images and checks owned-file conflicts. System overrides are refreshed from their current package entries when still pristine. New executable paths are validated. Restart existing apps when updating so subprocesses and hooks use current code. Simultaneous package/user override edits require reconciliation; the installer will not guess.
+Run the installed `claude-geo-guard install` command to see the current and target versions. If a newer release is available, press Enter to update before continuing setup, or answer no to configure the current version. `--yes` accepts the update automatically. `--dry-run` previews setup using the target release in a temporary directory. If GitHub cannot be reached during lookup, setup continues with the installed version. config.json is the only runtime preference source. If it is missing from an installed setup, restore it from backup or pass `--country` and `--timezone` (use `inherit` for the allowed country’s timezone). Omitted timings default to a 15-second interval and a 5-second grace period. Other missing preferences also return to defaults; no settings are imported from the ownership manifest. The manifest preserves initial before-images and checks owned-file conflicts. System overrides are refreshed from their current package entries when still pristine. New executable paths are validated. Restart existing apps when updating so subprocesses and hooks use current code. Simultaneous package/user override edits require reconciliation; the installer will not guess.
 
 ## Normal rollback
 

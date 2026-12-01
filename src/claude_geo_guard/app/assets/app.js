@@ -534,7 +534,11 @@
         <p class="help" style="margin:6px 0 16px">${esc(t("setup.installNote"))}</p>
         <dl class="kv">
           <dt>${esc(t("setup.reviewCountry"))}</dt><dd>${esc(region(w.country))} <span class="country-codes">${w.country}</span></dd>
-          <dt>${esc(t("setup.reviewTz"))}</dt><dd>${esc(w.inherit || !w.timezone ? t("setup.inherit") : w.timezone)}</dd>
+          <dt>${esc(t("setup.reviewTz"))}</dt><dd>${esc(
+            w.inherit || !w.timezone
+              ? (data.platform === "win32" ? t("setup.winTimezone") : t("setup.inherit"))
+              : w.timezone
+          )}</dd>
           <dt>${esc(t("setup.reviewDesktop"))}</dt><dd>${esc(w.desktop ? t("setup.desktopFound") : t("setup.desktopMissing"))}</dd>
           <dt>${esc(t("setup.reviewCli"))}</dt><dd>${esc(data.claude.found ? t("setup.cliFound") : t("setup.cliMissing"))}</dd>
           <dt>${esc(t("setup.reviewInterval"))}</dt><dd>${esc(t("common.seconds", { count: w.interval }))}</dd>
@@ -837,7 +841,7 @@
             <dt>${esc(t("diagnostics.environment"))}</dt><dd>${esc(data.platform_label)} · ${esc(data.architecture)}</dd>
             <dt>Python</dt><dd>${esc(data.python)}</dd>
             <dt>${esc(t("about.source"))}</dt>
-            <dd><a href="https://github.com/mhbahmani/Claude-Geo-Guard" target="_blank" rel="noreferrer noopener">github.com/mhbahmani/Claude-Geo-Guard</a></dd>
+            <dd><a href="https://github.com/negaar-zahedi/Claude-Geo-Guard" target="_blank" rel="noreferrer noopener">github.com/negaar-zahedi/Claude-Geo-Guard</a></dd>
             <dt>${esc(t("about.license"))}</dt><dd>Apache-2.0</dd>
           </dl>
         </section>

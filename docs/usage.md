@@ -51,24 +51,49 @@ flowchart TD
 
 The macOS and Windows installers in [installation](installation.md) bundle their own runtime. The detailed requirements below describe the Linux terminal installer; the same hooks and CLI rules apply on every platform.
 
-- Ubuntu 22.04 LTS+ or Debian 12+, Python 3.10+, Linux pidfds (provided by supported distribution kernels).
-- `curl`, CA certificates, `iproute2`; `systemd` with a working **user** manager for Desktop monitoring.
+- Ubuntu 22.04 LTS+, Debian 12+, or Fedora 44+, Python 3.10+, and Linux pidfds (provided by supported distribution kernels).
+- `curl`, CA certificates, and `ip` (`iproute2` on Ubuntu and Debian, `iproute` on Fedora). Desktop monitoring requires a working systemd **user** manager.
 - Claude Code **2.1.295+**. Older/unrecognized versions are rejected because fail-closed hook errors need `onFailure: "block"`. The wrapper rechecks the version on launch.
 - An installed Claude Desktop entry for Desktop protection. Native ELF executables are supported, with actions targeting the same application executable; indirect shell/script, generic Electron, Flatpak and Snap launchers are rejected for safe process identification. No app is downloaded or installed by this project.
-- The OS `tzdata` package is required when selecting an explicit timezone.
-- `zenity` (GNOME) or `kdialog` (KDE) provides a visible window explaining blocked Desktop launches.
-- Optional: `desktop-file-utils` for installation-time validation; `libnotify-bin` for success confirmations and fallback failure notifications.
 
 The official Linux Desktop package is the primary target. Entries and executable paths are discovered rather than hardcoded. These desktop-entry and systemd instructions apply to Linux. For the macOS launcher, see the [installation guide](installation.md).
 
 ## Install
 
-Review this repository, install prerequisites using your normal package manager, then run **as your regular desktop user**, without `sudo`:
+### Core prerequisites
+
+Install any missing core prerequisites with your distribution's package manager.
+
+**Ubuntu and Debian**
 
 ```sh
-# Optional prerequisite installation; the installer never runs this itself:
-sudo apt install python3 curl ca-certificates iproute2 tzdata desktop-file-utils libnotify-bin zenity
+sudo apt install python3 curl ca-certificates iproute2
+```
 
+**Fedora**
+
+```sh
+sudo dnf install python3 /usr/bin/curl ca-certificates iproute
+```
+
+Install `tzdata` if you select an explicit timezone and the package is missing.
+
+### Optional Desktop packages
+
+Install packages for the Desktop features you use with `sudo apt install PACKAGE` or `sudo dnf install PACKAGE`.
+
+| Feature | Ubuntu and Debian | Fedora |
+|---|---|---|
+| Desktop entry validation (`desktop-file-validate`) | `desktop-file-utils` | `desktop-file-utils` |
+| Desktop notifications (`notify-send`) | `libnotify-bin` | `libnotify` |
+| GNOME dialogs | `zenity` | `zenity` |
+| KDE dialogs | `kdialog` | `kdialog` |
+
+### Run the installer
+
+Run the guard installer **as your regular user**. For CLI and hooks only, run `./install.sh --skip-desktop`.
+
+```sh
 ./install.sh --dry-run
 ./install.sh
 # Or accept the printed plan for unattended installation:
@@ -142,7 +167,7 @@ Your editable settings live in **`~/.config/claude-geo-guard/config.json`**, or 
 | Setting | Meaning |
 |---|---|
 | `allowed_country` | Allowed ISO country code; default `GB`. |
-| `timezone` | IANA timezone for new Claude processes; `null` or `"inherit"` uses the normal environment (the default). |
+| `timezone` | IANA timezone for new Claude processes; `null` or `"inherit"` selects a timezone for the allowed country (the default). |
 | `interval` | Seconds between completed monitor cycles; 5–300, default 15. |
 | `grace` | Seconds between graceful and forced termination on macOS; 0–30, default 5. On Linux, Claude is paused instead and, if it must close, is frozen first, so no grace period applies. |
 | `enabled` | Defaults to `true`. Set to `false` to skip automatic launch checks, timezone overrides, hook checks and runtime monitoring. |
@@ -191,16 +216,19 @@ Set a timezone at installation with `--timezone Europe/London`, or change it aft
 
 ```sh
 claude-geo-guard set-timezone Europe/Berlin
-claude-geo-guard status
-# Remove the override and inherit the launcher's usual environment:
+claude-geo-guard check
+claude-geo-guard doctor
+# Remove the override and inherit a timezone from the allowed country:
 claude-geo-guard set-timezone inherit
 ```
 
-Use a case-sensitive IANA timezone name, such as `Europe/London`, `Asia/Tehran`, or `America/New_York`; `UTC` is also supported. Names are validated against the timezone database, and an explicit selection requires the OS `tzdata` package. The default is **inherit**: preserve any existing `TZ` environment variable, or let the application use its normal system default. Reinstallation without `--timezone` retains the saved choice; `--timezone inherit` clears it.
+Use a case-sensitive IANA timezone name, such as `Europe/London`, `Asia/Tehran`, or `America/New_York`; `UTC` is also supported. Names are validated against the timezone database, and an explicit selection requires the OS `tzdata` package. The default, **inherit**, selects the first timezone listed for the allowed country in the system tzdata `zone.tab` file. For a different region within that country, set an explicit IANA timezone. Reinstallation without `--timezone` retains the saved choice; `--timezone inherit` clears it.
 
 This setting passes `TZ` to newly launched Claude CLI and Desktop processes and their inheriting children. **Fully quit Desktop and relaunch it through Applications, and start new CLI sessions, after changing it.** Activating an already-running Desktop instance cannot change that process's environment. The monitor does not rewrite running process environments or restart Claude for this setting.
 
-The system timezone, clock, shell environment, and systemd user-manager environment are unchanged. No root privileges are needed. Timezone is independent of allowed country: changing one does not select or modify the other. It does not change the public IP or which country is allowed. The complete config is validated at checkpoints, so an invalid timezone value also denies checks until repaired. The override only reaches guarded launches; remote sessions and app components that ignore `TZ` require separate verification. `status` and `doctor` show the saved `timezone` (`null` means inherit), not proof of the timezone rendered by an already-running app.
+The system timezone, clock, shell environment, and systemd user-manager environment are unchanged. No root privileges are needed. Changing the allowed country updates the inherited timezone for new launches. An explicitly selected timezone stays fixed. It does not change the public IP or which country is allowed. The complete config is validated at checkpoints, so an invalid timezone value also denies checks until repaired. The override only reaches guarded launches; remote sessions and app components that ignore `TZ` require separate verification. Use `check` to see the timezone for new launches and its current UTC offset. The CLI launch message and Desktop success notification also show this setting. With `inherit`, the guard displays the timezone selected for the allowed country, for example `Asia/Tehran (UTC+03:30) (inherited from allowed country)`. With protection disabled, the override is inactive.
+
+Run `doctor` to verify the local clock in a temporary child process using the guard's launch environment. Its report shows the child's `TZ` and local timestamp with UTC offset. `doctor --json` includes the saved `timezone` and observed `timezone_probe`.
 
 ```sh
 ./install.sh --yes --interval 15 --grace 5

@@ -1,6 +1,8 @@
 # Validation record
 
-## 0.14.0 work in progress (2026-12-01)
+## 0.17.0 work in progress (2026-12-02)
+
+The 0.17.0 fork merges upstream 0.16.0 (country-inherited timezone, destination colors, update checks and Fedora support) on top of the cross-platform desktop work.
 
 Performed on macOS 26.5.2 arm64 with CPython 3.13.7:
 
@@ -24,7 +26,7 @@ Latest local automated validation on 2026-11-24:
 
 ## What the automated results establish
 
-The tests cover timezone validation, environment inheritance and isolation, native-process daylight-saving behavior, timezone changes and reinstall preservation, consistent renamed commands/packages/services, default/custom country installation, country changes without restarting the monitor, retained selections on reinstall, invalid or changing policy rejection, mocked family-specific network policy and errors, route changes, proxy refusal, HTTP status and country validation, conservative desktop discovery/overrides/actions, settings merging and preservation, conflicts, atomic write failure, rollback, repeated installation/uninstallation, CLI argument/exit handling, and user-manager failure behavior.
+The tests cover timezone validation, country-based timezone inheritance and environment isolation, native-process daylight-saving behavior, timezone changes and reinstall preservation, consistent renamed commands/packages/services, default/custom country installation, country changes without restarting the monitor, retained selections on reinstall, invalid or changing policy rejection, mocked family-specific network policy and errors, route changes, proxy refusal, HTTP status and country validation, conservative desktop discovery/overrides/actions, settings merging and preservation, conflicts, atomic write failure, rollback, repeated installation/uninstallation, CLI argument/exit handling, and user-manager failure behavior.
 
 End-to-end tests execute the actual shell installer and installed wrappers inside temporary HOME/XDG directories with fake provider, route, CLI, notification and systemd commands. They launch real native test processes, verify wrapper signal behavior, and run the actual monitor to demonstrate that a denied check terminates the selected test application while leaving an unrelated process alive. Separate pidfd tests cover graceful/forced termination and PID reuse defenses.
 

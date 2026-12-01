@@ -57,8 +57,8 @@
     "setup.countryHelp": "Every check must report this country. Pick where your VPN or network exits.",
     "setup.searchCountry": "Search countries",
     "setup.timezoneTitle": "Timezone for Claude",
-    "setup.timezoneHelp": "Optional. Claude sees this timezone while the rest of your system keeps its own.",
-    "setup.inheritTimezone": "Use the system timezone",
+    "setup.timezoneHelp": "Optional. The default follows the allowed country's timezone. Claude sees this zone while the rest of your system keeps its own.",
+    "setup.inheritTimezone": "Use the allowed country's timezone",
     "setup.timezoneUnsupported": "Windows uses the system timezone. A separate Claude timezone is available on macOS and Linux.",
     "setup.protectionTitle": "What should be protected?",
     "setup.protectDesktop": "Claude Desktop",
@@ -86,7 +86,7 @@
     "setup.doneTitle": "Protection is installed",
     "setup.doneHelp": "Quit Claude completely and reopen it from the guarded shortcut so the first check applies.",
     "setup.continue": "Go to overview",
-    "setup.inherit": "System timezone",
+    "setup.inherit": "Allowed country's timezone",
     "settings.title": "Settings",
     "settings.intro": "Changes apply at the next launch, hook or monitor cycle.",
     "settings.country": "Allowed country",
@@ -169,7 +169,8 @@
     "event.monitor_degraded": "Monitor is running with a problem",
     "event.registration_ignored": "Ignored an unsafe executable registration",
     "event.executable_update_accepted": "Accepted a Claude update",
-    "event.executable_unrecognized": "Claude launcher changed unexpectedly"
+    "event.executable_unrecognized": "Claude launcher changed unexpectedly",
+    "setup.winTimezone": "Windows system timezone"
   },
   "fa": {
     "app.name": "Claude Guard",
@@ -229,8 +230,8 @@
     "setup.countryHelp": "هر بررسی باید این کشور را گزارش کند. کشوری را انتخاب کنید که VPN یا شبکه‌تان از آن خارج می‌شود.",
     "setup.searchCountry": "جست‌وجوی کشور",
     "setup.timezoneTitle": "منطقه زمانی claude",
-    "setup.timezoneHelp": "اختیاری. claude این منطقه زمانی را می‌بیند، در حالی که بقیه سیستم منطقه خودش را نگه می‌دارد.",
-    "setup.inheritTimezone": "استفاده از منطقه زمانی سیستم",
+    "setup.timezoneHelp": "اختیاری. حالت پیش‌فرض منطقه زمانی کشور مجاز را دنبال می‌کند. claude این منطقه را می‌بیند، در حالی که بقیه سیستم منطقه خودش را نگه می‌دارد.",
+    "setup.inheritTimezone": "استفاده از منطقه زمانی کشور مجاز",
     "setup.timezoneUnsupported": "ویندوز از منطقه زمانی سیستم استفاده می‌کند. منطقه زمانی جداگانه برای claude در مک و لینوکس در دسترس است.",
     "setup.protectionTitle": "چه چیزی محافظت شود؟",
     "setup.protectDesktop": "claude دسکتاپ",
@@ -258,7 +259,7 @@
     "setup.doneTitle": "محافظت نصب شد",
     "setup.doneHelp": "claude را کامل ببندید و از میان‌بر محافظت‌شده باز کنید تا اولین بررسی اعمال شود.",
     "setup.continue": "رفتن به نمای کلی",
-    "setup.inherit": "منطقه زمانی سیستم",
+    "setup.inherit": "منطقه زمانی کشور مجاز",
     "settings.title": "تنظیمات",
     "settings.intro": "تغییرات در اجرا، هوک یا چرخه بعدی ناظر اعمال می‌شوند.",
     "settings.country": "کشور مجاز",
@@ -341,6 +342,7 @@
     "event.monitor_degraded": "ناظر با مشکل کار می‌کند",
     "event.registration_ignored": "ثبت یک فایل اجرایی ناامن نادیده گرفته شد",
     "event.executable_update_accepted": "به‌روزرسانی claude پذیرفته شد",
-    "event.executable_unrecognized": "لانچر claude به‌طور غیرمنتظره تغییر کرد"
+    "event.executable_unrecognized": "لانچر claude به‌طور غیرمنتظره تغییر کرد",
+    "setup.winTimezone": "منطقه زمانی سیستم ویندوز"
   }
 }

@@ -7,7 +7,7 @@ from pathlib import Path
 from ... import config
 from ...checker import check
 from ...launch_progress import verifying
-from ...timezone import launch_environment
+from ...timezone import launch_environment, launch_timezone_label
 from . import dialogs, service
 from .environment import literal, run, run_json
 
@@ -281,7 +281,8 @@ def launch(paths, args):
     if not record:
         raise ValueError("install Windows Desktop protection first")
     launch = record.get("launch", record["executable"])
-    if not config.load(paths)["enabled"]:
+    preferences = config.load(paths)
+    if not preferences["enabled"]:
         print(config.DISABLED_MESSAGE, flush=True)
         dialogs.show_warning(config.DISABLED_MESSAGE)
         subprocess.Popen([launch], cwd=str(Path(launch).parent), close_fds=True)
@@ -302,12 +303,12 @@ def launch(paths, args):
             )
         if not _current(record):
             raise ValueError("Claude Desktop changed; inspect it and rerun installation")
-        environment = launch_environment(paths)
+        environment = launch_environment(paths, preferences=preferences)
     subprocess.Popen(
         [launch],
         cwd=str(Path(launch).parent),
         env=environment,
         close_fds=True,
     )
-    if config.load(paths)["success_notifications"]:
-        dialogs.notify(detail)
+    if preferences["success_notifications"]:
+        dialogs.notify(f"{detail}\nTimezone for new launches: {launch_timezone_label(preferences)}")

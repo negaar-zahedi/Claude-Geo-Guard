@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.0
+## 0.17.0
 
 - **Windows support.** A new adapter adds route and address discovery, exact-path process inspection through Win32, `NtSuspendProcess` pause/resume, TCP ownership checks, a guarded Start Menu shortcut, a hidden per-user logon monitor and a reversible per-user PATH entry. Windows needs no administrator rights and installs no service. The IANA timezone override is not applied there.
 - **A real end-user window.** `claude-geo-guard app` starts a loopback-only server with an unguessable token, Host validation, a strict asset allowlist and a JSON API. The bundled app uses it for a setup wizard, live status, activity, settings, diagnostics and repair/uninstall. It works without external assets and is available in English and Persian with RTL layout.
@@ -11,6 +11,28 @@
 - Config, lock, atomic write, hosts-file and verdict-cache handling are now portable; `config.json` still lives beside installer state and remains the only policy source.
 - macOS and Linux behaviour is otherwise unchanged. Windows pauses Claude's processes instead of using a network namespace, and its monitor polls instead of waiting on kernel routing events.
 - The macOS guarded launcher is now **Claude Guarded.app** (it was `Claude Guard.app`) so the downloaded settings window can keep the plain name. After upgrading from 0.13, delete the old `~/Applications/Claude Guard.app` and pin the new **Claude Guarded** app instead.
+
+## 0.16.0
+
+- The default timezone setting, `inherit`, now follows the guard’s allowed country for new Claude sessions. Existing installations with `timezone: null` also pick up this change. For countries with several timezones, the guard uses the first entry in system tzdata. Set an explicit IANA timezone to choose another region.
+- `check`, the CLI launch message, and the Desktop success notification show the selected timezone and UTC offset. Country-derived selections have the label `(inherited from allowed country)`.
+- Interactive setup immediately explains an invalid country or timezone and repeats that question. If tzdata has no timezone for the allowed country, select an explicit IANA timezone.
+- `doctor` verifies the launch timezone in a temporary child process and reports its local time and UTC offset.
+
+## 0.15.1
+
+- The CLI help now explains that `install` can update Claude Geo Guard.
+
+## 0.15.0
+
+- In the terminal, `check` colors each destination row green when its country matches your configured country and red when it differs. Plain terminals, redirected output and `--json` keep their usual formatting.
+- The installed `claude-geo-guard install` command shows the current and target versions before setup. Press Enter to accept an available update, or answer no to configure the installed version.
+- Installs made with `--dev` show the release number and the first eight characters of the installed commit in `claude-geo-guard version` and `--version`.
+
+## 0.14.0
+
+- The installer supports Fedora 44 and newer. Use `--skip-desktop` for Claude Code alone. Desktop protection requires a compatible native Claude Desktop installation.
+- On Linux, `doctor` identifies the package for each missing command and lists optional desktop tools separately. The installation guide separates core prerequisites from optional desktop packages for Ubuntu, Debian and Fedora.
 
 ## 0.13.0
 

@@ -16,6 +16,7 @@ from . import (
     history,
     logs,
     monitor,
+    releases,
     reports,
     shell,
     verdict_cache,
@@ -46,7 +47,7 @@ Manage
   enable / disable  Turn protection on or off
   set-country CODE  Change the allowed country
   set-timezone ZONE Set the timezone for new Claude sessions
-  install           Install or repair protection
+  install           Install, update, or repair Claude Geo Guard
   uninstall         Remove the installation
 
 Service
@@ -123,7 +124,7 @@ def parser():
     sub.add_parser("last-stop", help="explain the last recorded monitor closure")
     sub.add_parser("enable", help="enable guard protection")
     sub.add_parser("disable", help="disable guard protection")
-    install = sub.add_parser("install")
+    install = sub.add_parser("install", description="Install, update, or repair Claude Geo Guard.")
     mode = install.add_mutually_exclusive_group()
     mode.add_argument(
         "--enabled", dest="enabled", action="store_true", help="enable protection immediately"
@@ -152,12 +153,14 @@ def parser():
     install.add_argument(
         "--timezone",
         metavar="ZONE",
-        help="IANA timezone for Claude, e.g. Europe/London; inherit clears override (default: inherit; retained on reinstall)",
+        help="IANA timezone for Claude, e.g. Europe/London; inherit follows the allowed country (default: inherit; retained on reinstall)",
     )
     timezone = sub.add_parser(
         "set-timezone", help="set the timezone for new guarded Claude processes"
     )
-    timezone.add_argument("timezone", metavar="ZONE", help="IANA timezone or inherit")
+    timezone.add_argument(
+        "timezone", metavar="ZONE", help="IANA timezone or inherit from the allowed country"
+    )
     install.add_argument(
         "--skip-desktop", action="store_true", help="explicitly install CLI/hooks only"
     )
@@ -270,7 +273,15 @@ def main(argv=None):
         if args.command == "check":
             verdict = check()
             result = verdict.as_dict()
-            print(json.dumps(result) if args.json else reports.connection(result))
+            print(
+                json.dumps(result)
+                if args.json
+                else reports.connection(
+                    result,
+                    colors=reports.country_colors(),
+                    preferences=config.load(paths) if result["allowed_country"] else None,
+                )
+            )
             return 0 if verdict.allowed else 2
         if args.command == "doctor":
             report = diagnostics(paths)
@@ -282,6 +293,30 @@ def main(argv=None):
             )
         if args.command == "install":
             interactive = not args.yes and not args.dry_run and sys.stdin.isatty()
+            if paths.installed and (interactive or args.yes or args.dry_run):
+                try:
+                    tag = releases.latest()
+                except (ValueError, OSError, subprocess.SubprocessError) as error:
+                    print(
+                        f"Could not check for updates ({error}). "
+                        f"Continuing with Claude Geo Guard v{__version__}.",
+                        file=sys.stderr,
+                    )
+                else:
+                    newer = tuple(map(int, tag[1:].split("."))) > tuple(
+                        map(int, __version__.partition("-")[0].split("."))
+                    )
+                    target = tag if newer else f"v{__version__}"
+                    print(
+                        f"Claude Geo Guard: installed v{__version__}, install version {target}.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    if newer and (
+                        not interactive
+                        or install_prompts.yes_no(f"Update Claude Geo Guard to {tag}?", True)
+                    ):
+                        return releases.install(paths, tag, sys.argv[1:] if argv is None else argv)
             extra = {}
             if interactive:
                 original_config, extra = install_prompts.preferences(paths, args)

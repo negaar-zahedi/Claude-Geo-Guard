@@ -8,7 +8,7 @@ The desktop app is the recommended way to use it: choose a country once, press *
 
 ## Download
 
-Grab the installer for your system from [Releases](https://github.com/mhbahmani/Claude-Geo-Guard/releases/latest):
+Grab the installer for your system from [Releases](https://github.com/negaar-zahedi/Claude-Geo-Guard/releases/latest):
 
 | System | File | Notes |
 |---|---|---|
@@ -34,7 +34,7 @@ The window has four useful screens: **Overview** (status and a live check), **Ac
 With curl, Python 3.10+ and Claude Code 2.1.295+ installed, run this in a terminal as your regular user:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mhbahmani/Claude-Geo-Guard/master/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/negaar-zahedi/Claude-Geo-Guard/master/install.sh | sh
 ```
 
 Run without flags for guided setup. Press Enter to accept each value in brackets, including your saved settings on reinstall. Review the plan, then press Enter to install or type `no` to cancel. Use `--yes` for unattended installation or `--dry-run` for a preview. It installs the **latest release** and defaults to **GB**. To pass options, replace the final `sh` with `sh -s -- --country DE` (choose your country), `sh -s -- --skip-desktop` (CLI only), or `sh -s -- --dev` (master).
@@ -43,7 +43,7 @@ Run without flags for guided setup. Press Enter to accept each value in brackets
 
 - **macOS:** Open `~/Applications/Claude Guarded.app` and pin it to the Dock. Opening the original Claude.app bypasses the pre-launch check.
 - **Windows:** Use the **Claude** Start Menu shortcut, which now runs the guarded launcher. Opening `Claude.exe` directly bypasses the pre-launch check; the monitor still checks it while it runs.
-- **Ubuntu or Debian:** Open Claude from its guarded applications-menu entry.
+- **Linux:** If you installed Desktop protection, open Claude from its guarded applications-menu entry. The guard supports Ubuntu 22.04+, Debian 12+, and Fedora 44+.
 - **CLI:** Open a new terminal and run `claude-geo-guard check` to verify your connection. Then use `claude` as usual.
 - **Window:** Run `claude-geo-guard app` at any time, or open the installed Claude Guard shortcut.
 - **After updating the app:** open **Settings → Repair installation** so the wrappers, hooks and monitor use the new version.
@@ -86,7 +86,7 @@ Settings live in `~/.config/claude-geo-guard/config.json` (`$XDG_CONFIG_HOME/cla
 | `allowed_country` | `"GB"` | ISO country code every check must report. Or run `claude-geo-guard set-country CODE`. | Next check |
 | `allowed_ips` | `[]` | Exact public IPv4/IPv6 addresses that must also match; `[]` disables IP matching. | Next check |
 | `split_tunnel` | `false` | Skips the ifconfig.io probe and checks only the Claude endpoints. | Next check |
-| `timezone` | `null` | IANA timezone such as `"Europe/London"` for Claude processes; `null` keeps the system timezone. macOS and Linux only; Windows uses the system timezone. Or run `claude-geo-guard set-timezone ZONE`. | Quit and reopen Claude Desktop; start a new `claude` session |
+| `timezone` | `null` | IANA timezone such as `"Europe/London"` for Claude processes; `null` follows the allowed country's timezone on macOS and Linux. Windows uses the system timezone. Or run `claude-geo-guard set-timezone ZONE`. | Quit and reopen Claude Desktop; start a new `claude` session |
 | `interval` | `15` | Seconds between monitor checks, 5 to 300. | After the current wait |
 | `grace` | `5` | macOS only: seconds between a graceful and a forced close, 0 to 30. | Next closure |
 | `success_notifications` | `true` | Shows a "connection verified" popup when a guarded Desktop launch passes. | Next Desktop launch |
@@ -133,6 +133,6 @@ Suppose your VPN disconnects just after Desktop passes a check. The monitor wait
 
 The two Claude traces test destination-specific routing directly. For example, if the web trace sees a UK IP but the API trace sees a German IP, a GB policy denies access in either mode. A passing result describes those probe connections at that moment. A later request, another hostname, or a proxy configured inside Claude can use a different route. The guard cannot enforce the route of every application request.
 
-[Installation and prerequisites](docs/installation.md) · [Configuration and usage](docs/usage.md) · [Troubleshooting](docs/troubleshooting.md) · [Security model](docs/security-model.md) · [Releases](https://github.com/mhbahmani/Claude-Geo-Guard/releases)
+[Installation and prerequisites](docs/installation.md) · [Configuration and usage](docs/usage.md) · [Troubleshooting](docs/troubleshooting.md) · [Security model](docs/security-model.md) · [Releases](https://github.com/negaar-zahedi/Claude-Geo-Guard/releases)
 
 The guard rejects local hosts-file overrides for Claude domains. A CDN address cannot prove which country your DNS queries passed through. See [DNS and split tunneling](docs/network-checks.md).
