@@ -9,7 +9,7 @@ Download the file for your system from the [latest release](https://github.com/n
 | System | Installer | What it does |
 |---|---|---|
 | Windows 10/11 x64 | `Claude-Guard-Setup-<version>-x64.exe` | Installs under `%LOCALAPPDATA%\Programs\Claude Guard`, adds a Start Menu entry; no admin rights |
-| macOS 11+ | `Claude-Guard-<version>-arm64.dmg` or `-x86_64.dmg` | Drag `Claude Guard.app` to Applications |
+| macOS 11+ | `Claude-Guard-<version>-arm64.dmg` | Drag `Claude Guard.app` to Applications |
 | Linux x86_64 | `Claude-Guard-<version>-x86_64.AppImage` or `claude-guard_<version>_amd64.deb` | Runs from the AppImage, or installs a menu entry with the package |
 
 Open the app, pick the country your connection exits from, and press **Install protection**. The app performs the same journaled installation as the terminal installer: it verifies Claude Code, writes the private package and wrappers, merges hooks, guards the Desktop launcher, and starts the per-user monitor. Settings and the live check are available in the same window.

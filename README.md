@@ -14,10 +14,9 @@ Grab the installer for your system from [Releases](https://github.com/negaar-zah
 |---|---|---|
 | Windows 10/11 (x64) | `Claude-Guard-Setup-<version>-x64.exe` | Per-user install, no administrator rights or Windows service |
 | macOS 11+ (Apple silicon) | `Claude-Guard-<version>-arm64.dmg` | Drag to Applications. First open: right-click → Open |
-| macOS 11+ (Intel) | `Claude-Guard-<version>-x86_64.dmg` | Same |
 | Linux (x86_64) | `Claude-Guard-<version>-x86_64.AppImage` | `chmod +x` and run, or install the `.deb` |
 
-The macOS builds are signed ad hoc, not notarized. If Gatekeeper refuses the first launch, right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine "/Applications/Claude Guard.app"`.
+The tested targets are macOS on Apple silicon, Ubuntu 24.04 and Windows 10/11 (x64). The macOS builds are signed ad hoc, not notarized. If Gatekeeper refuses the first launch, right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine "/Applications/Claude Guard.app"`.
 
 ## After installing the app
 
