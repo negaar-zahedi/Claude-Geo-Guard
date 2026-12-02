@@ -50,6 +50,7 @@ jobs:
           if-no-files-found: error
 
   macos:
+    if: vars.ENABLE_MACOS == 'true'
     needs: version
     runs-on: macos-14
     steps:
@@ -92,7 +93,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [version, windows, macos, linux]
+    needs: [version, windows, linux]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -108,3 +109,17 @@ jobs:
           tag_name: v${{ needs.version.outputs.value }}
           files: artifacts/*
           generate_release_notes: true
+
+  release-macos:
+    needs: [version, macos, release]
+    if: vars.ENABLE_MACOS == 'true' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos
+          path: artifacts
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.version.outputs.value }}
+          files: artifacts/*.dmg
